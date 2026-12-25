@@ -52,6 +52,7 @@ namespace afro::renderer
     // guest flips (the vblank that shows it), 2 for the screen (bins are refreshes
     // each game frame stayed up, Direct3D 12 only). False without the renderer.
     bool PacingBins(int what, uint32_t bins[64]);
+    void NotePace(int what, double value);
     // Frame pacing: show each frame for exactly n refreshes of the display
     // (sync interval n, 1..4), or 0 to present each frame at once.
     void SetPresentInterval(uint32_t n, double displayHz);

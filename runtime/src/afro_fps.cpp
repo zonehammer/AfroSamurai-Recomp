@@ -14,6 +14,7 @@
 #include "log.h"
 #include "options.h"
 #include "os.h"
+#include "gpu/renderer.h"
 
 #include "ppc_context.h"
 
@@ -66,6 +67,24 @@ PPC_FUNC(sub_826E3060)
         }
         if (float used = LoadF(base, kFrameTime); !s_off && used > 0)
         {
+            // Frames are shown evenly, but the time measured between them wobbles by a
+            // millisecond: near the frame rate wanted, move on by the even step and make up
+            // the difference bit by bit, or everything that moves trembles a little.
+            static const bool s_raw = std::getenv("AFRO_OLD_PACING") != nullptr;
+            static float s_owed = 0;
+            const float fps = afro::options::PacedFps() > 0 ? afro::options::PacedFps() : float(afro::options::Fps());
+            const float even = fps > 0 ? 1 / fps : 0;
+            if (!s_raw && even > 0 && std::abs(used - even) < even * 0.45f)
+            {
+                s_owed += used - even;
+                const float back = s_owed * 0.05f;
+                s_owed -= back;
+                used = even + back;
+                StoreF(base, kFrameTime, used);
+            }
+            else
+                s_owed = 0;
+            afro::renderer::NotePace(0, used * 1000);
             s_refreshRate = LoadF(base, kRefreshRate);
             if (s_refreshRate > 0)
                 StoreF(base, kRefreshRate, 2 / used);

@@ -1487,7 +1487,7 @@ namespace
 
         // Cheats (afro_cheats.cpp, as the F1 menu's Cheats page).
         AddSection(L"Cheats", L"INK_CHEATS", L"God mode, one-hit kills and focus.");
-        Check(kCheatGod, L"God mode", ini.Get("god_mode", 0) != 0, L"Hits take no health off you. Falling out of the level still kills.");
+        Check(kCheatGod, L"God mode", ini.Get("god_mode", 0) != 0, L"Hits take no health off you. Turn it off for the first boss: the story needs you to lose.");
         Check(kCheatOneHit, L"One-hit kills", ini.Get("one_hit_kills", 0) != 0, L"Any hit of yours kills an enemy. Turn it off if a boss fight gets stuck.");
         Check(kCheatFocus, L"Infinite focus", ini.Get("infinite_focus", 0) != 0, L"Your focus never runs out.");
 

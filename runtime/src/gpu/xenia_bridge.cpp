@@ -64,6 +64,7 @@
 #include "xenia/base/system.h"
 #include "xenia/cpu/processor.h"
 #include "xenia/gpu/command_processor.h"
+#include "xenia/gpu/draw_util.h"
 #include "xenia/gpu/graphics_system.h"
 #include "xenia/gpu/register_file.h"
 #include "xenia/gpu/registers.h"
@@ -360,7 +361,7 @@ namespace
                 uint32_t hz = std::max<uint32_t>(xe::gpu::afro_vsync_hz.load(), 60);
                 // A frame held for many refreshes must be queued while the one before
                 // is still up: look for it more often (nothing is drawn without one).
-                if (xe::ui::afro_present_interval.load() > 4)
+                if (xe::ui::afro_present_interval.load() > 4 || xe::ui::afro_new_frames_only.load())
                     hz = std::max<uint32_t>(hz, 240);
                 next += std::chrono::microseconds(1000000 / (hz + hz / 8));
                 auto now = std::chrono::steady_clock::now();
@@ -2444,7 +2445,7 @@ namespace
             if (!BeginRows("cheats"))
                 return;
             static const struct { const char* label; const char* help; bool (*get)(); void (*set)(bool); } kRows[] = {
-                { "God mode", "Hits take no health off you.", afro::options::GodMode, afro::options::SetGodMode },
+                { "God mode", "Hits take no health off you. Turn it off for the first boss: the story needs you to lose.", afro::options::GodMode, afro::options::SetGodMode },
                 { "One-hit kills", "Any hit of yours kills an enemy. Turn it off if a boss fight gets stuck.", afro::options::OneHitKills, afro::options::SetOneHitKills },
                 { "Infinite rage", "The rage for your runes stays full.", afro::options::InfiniteGauge, afro::options::SetInfiniteGauge },
                 { "Infinite throwing weapons", "Axes and fire flasks never run out.", afro::options::InfiniteAmmo, afro::options::SetInfiniteAmmo },
@@ -2533,7 +2534,7 @@ namespace
             if (!BeginRows("cheats"))
                 return;
             static const struct { const char* label; const char* help; bool (*get)(); void (*set)(bool); } kRows[] = {
-                { "God mode", "Hits take no health off you. Falling out of the level still kills.", afro::options::GodMode, afro::options::SetGodMode },
+                { "God mode", "Hits take no health off you. Turn it off for the first boss: the story needs you to lose.", afro::options::GodMode, afro::options::SetGodMode },
                 { "One-hit kills", "Any hit of yours kills an enemy. Turn it off if a boss fight gets stuck.", afro::options::OneHitKills, afro::options::SetOneHitKills },
                 { "Infinite focus", "Your focus never runs out.", afro::options::InfiniteGauge, afro::options::SetInfiniteGauge },
             };
@@ -3460,6 +3461,9 @@ namespace afro::renderer
         xe::gpu::afro_rt_no_edram_wrap = GAME_FNC || GAME_DS || GAME_AFRO;   // Fracture: Xenia's default
         if (const char* v = std::getenv("AFRO_RT_NO_EDRAM_WRAP"))
             xe::gpu::afro_rt_no_edram_wrap = std::atoi(v) != 0;
+        xe::gpu::draw_util::afro_flat_depth_offset = GAME_AFRO;
+        if (const char* v = std::getenv("AFRO_FLAT_DEPTH_OFFSET"))
+            xe::gpu::draw_util::afro_flat_depth_offset = std::atoi(v) != 0;
         if (const char* v = std::getenv("AFRO_NATIVE_2X_MSAA"))
             cvars::native_2x_msaa = std::atoi(v) != 0;
         // Not Fracture: it uses Xenia's fixed answer, as Xenia does (the setting
@@ -3678,8 +3682,28 @@ namespace afro::renderer
 
     uint32_t EarlyVblanks() { return xe::gpu::afro_early_vblanks.load(std::memory_order_relaxed); }
 
+    // AFRO_PACE_CSV=<file>: "what,microseconds,value" for every frame of the game (0, its
+    // step in ms) and every new frame handed to the screen (1).
+    void NotePace(int what, double value)
+    {
+        static std::FILE* const file = [] {
+            const char* v = std::getenv("AFRO_PACE_CSV");
+            return v ? std::fopen(v, "w") : nullptr;
+        }();
+        if (!file)
+            return;
+        static std::mutex lock;
+        std::lock_guard l(lock);
+        std::fprintf(file, "%d,%lld,%.4f\n", what,
+                     (long long)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(), value);
+    }
+
     void SetPresentInterval(uint32_t n, double displayHz)
     {
+        // AFRO_OLD_PACING=1: as before, for comparing.
+        xe::ui::afro_new_frames_only = GAME_AFRO && !std::getenv("AFRO_OLD_PACING");
+        if (std::getenv("AFRO_PACE_CSV"))
+            xe::ui::afro_pace_hook = [](int what) { NotePace(what, 0); };
         xe::ui::afro_display_period_ns = displayHz > 0 ? int64_t(1e9 / displayHz) : 0;
         if (xe::ui::afro_present_interval.exchange(n) == n)
             return;

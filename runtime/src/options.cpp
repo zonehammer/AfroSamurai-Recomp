@@ -183,7 +183,7 @@ namespace afro::options
             // Fracture has no frame limiter of its own: it presents every second guest vblank,
             // so pacing runs the vblank at the paced rate instead.
             // Games with one present per vblank (above) run it at the paced rate itself.
-            constexpr double kVblanksPerFrame = GAME_DS || GAME_AFRO ? 1.0 : 2.0;
+            constexpr double kVblanksPerFrame = GAME_DS ? 1.0 : 2.0;   // (Afro Samurai: two, else half the frame rate)
 #if GAME_DWG3
             // The vblank keeps the game's 60, at the display's exact 60th with V-Sync.
             if (paced > 0 && std::abs(hz / std::round(hz / 60) - 60) < 0.3)
@@ -275,7 +275,7 @@ namespace afro::options
 #if GAME_AFRO
         std::fprintf(f, "# bloom, dof_strength, shake_strength: how strong the game's own glow, distance blur and camera shake are, 0 to 100 (100 = as designed)\n");
         std::fprintf(f, "bloom = %d\ndof_strength = %d\nshake_strength = %d\n", s_bloom.load(), s_dofStrength.load(), s_shakeStrength.load());
-        std::fprintf(f, "# cheats (work at once): god_mode = no damage, one_hit_kills, infinite_focus\n");
+        std::fprintf(f, "# cheats (work at once): god_mode = no damage (turn it off for the first boss: the story needs you to lose), one_hit_kills, infinite_focus\n");
         std::fprintf(f, "one_hit_kills = %d\ninfinite_focus = %d\n", s_oneHitKills.load(), s_infiniteGauge.load());
 #endif
         std::fprintf(f, "god_mode = %d\n", s_godMode.load());

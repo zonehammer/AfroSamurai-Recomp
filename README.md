@@ -53,8 +53,8 @@ The F1 menu over the running game, and the first level:
 | **Game effects** | Strength of the game's bloom, depth of field and camera shake, from none to as designed |
 | **Picture** | FXAA and SMAA, AMD FSR and CAS, NVIDIA NIS, 16x texture filtering, brightness, contrast, gamma, colour and screen filters |
 | **Controls** | Controllers with adjustable stick dead zones, vibration, and a controller test |
-| **Cheats** | God mode, one-hit kills and infinite focus, all off unless you turn them on |
-| **Fixes** | Voices no longer fall silent in some cutscenes; an enemy in the first level that could get stuck and block the way is let go |
+| **Cheats** | God mode, one-hit kills and infinite focus, all off unless you turn them on. Turn god mode off for the first boss: the story needs you to lose that fight |
+| **Fixes** | Voices no longer fall silent in some cutscenes; an enemy in the first level that could get stuck and block the way is let go; the black flicker on Afro's headband is gone |
 | **Launcher and F1 menu** | In the game's own style; both work with a controller (Back + Start opens the F1 menu) |
 | **Saves** | Backed up when you start the game |
 | **Languages** | English, French, Spanish and Italian (what the European disc has) |
