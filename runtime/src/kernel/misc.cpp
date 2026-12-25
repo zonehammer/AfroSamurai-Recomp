@@ -294,7 +294,7 @@ GUEST_IMPORT(XAudioSubmitRenderDriverFrame)
 #endif
     if (apu::Output* out = OutputForDriver(Arg(ctx, 0)))
         apu::SubmitFrame(out, Arg(ctx, 1));
-    // AFRO_AUDIO_DUMP=<file>: the mix as raw 48 kHz floats, front left and right (for tests),
+    // AFRO_AUDIO_DUMP=<file>: the mix as raw 48 kHz floats, six channels (for tests),
     // one file for each output (<file>.0, <file>.1...).
     static const char* const dumpPath = std::getenv("AFRO_AUDIO_DUMP");
     static std::FILE* dumps[kMaxAudioClients] = {};
@@ -307,12 +307,10 @@ GUEST_IMPORT(XAudioSubmitRenderDriverFrame)
     }
     if (dump)
     {
-        uint32_t out[512];
+        uint32_t out[6 * 256];
         for (uint32_t i = 0; i < 256; i++)
-        {
-            out[i * 2] = Ld32(Arg(ctx, 1) + i * 4);
-            out[i * 2 + 1] = Ld32(Arg(ctx, 1) + (256 + i) * 4);
-        }
+            for (uint32_t c = 0; c < 6; c++)
+                out[i * 6 + c] = Ld32(Arg(ctx, 1) + (c * 256 + i) * 4);
         std::fwrite(out, sizeof out, 1, dump);
     }
     // AFRO_AUDIO_DEBUG: log the loudest sample of the mix every ~5 s.

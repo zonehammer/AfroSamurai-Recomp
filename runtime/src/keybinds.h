@@ -43,22 +43,22 @@ namespace afro::keybinds
         { "dpad_left", "Left: night vision", "LEFT, N" },
         { "dpad_right", "D-pad right", "RIGHT" },
 #else
-        // What each does is from the game's own Controls screen.
-        { "a", "A: jump", "SPACE" },
-        { "b", "B: magic, go back", "F, ESC" },
-        { "x", "X: sword", "J" },
-        { "y", "Y: kick", "K" },
-        { "lb", "LB: rewind time", "Q" },
-        { "rb", "RB: use, counter", "E" },
-        { "lt", "LT: lock target", "LCTRL" },
-        { "rt", "RT: dash, shoot", "LSHIFT" },
-        { "lthumb", "L3", "C" },
+        // What each does is from the game's own tips and techniques list.
+        { "a", "A: jump, select", "SPACE" },
+        { "b", "B: kick, go back", "F, ESC" },
+        { "x", "X: light attack", "J" },
+        { "y", "Y: heavy attack", "K" },
+        { "lb", "LB: over focus", "Q" },
+        { "rb", "RB", "R" },
+        { "lt", "LT: focus (hold)", "LSHIFT" },
+        { "rt", "RT: block (hold)", "E, LCTRL" },
+        { "lthumb", "L3: dash", "C" },
         { "rthumb", "R3", "V" },
-        { "start", "Start: menu", "ENTER, P" },
-        { "back", "Back: book", "TAB, BACKSPACE" },
-        { "dpad_up", "Up: cast Order", "UP, 1" },
+        { "start", "Start: pause", "ENTER, P" },
+        { "back", "Back: techniques", "TAB, BACKSPACE" },
+        { "dpad_up", "D-pad up", "UP, 1" },
         { "dpad_down", "Down: compass", "DOWN, 3" },
-        { "dpad_left", "Left: heal", "LEFT, H" },
+        { "dpad_left", "D-pad left", "LEFT, 2" },
         { "dpad_right", "D-pad right", "RIGHT, 4" },
 #endif
     };
@@ -75,8 +75,8 @@ namespace afro::keybinds
     struct MouseButton { const char* id; const char* label; const char* fallback; };
     inline constexpr MouseButton kMouseButtons[5] = {
         { "mouse_left", "Left button", "X" },        { "mouse_right", "Right button", "Y" },
-        { "mouse_middle", "Middle button", "LT" },     { "mouse_back", "Back side button", "LB" },
-        { "mouse_forward", "Forward side button", "RT" },
+        { "mouse_middle", "Middle button", "B" },      { "mouse_back", "Back side button", "NONE" },
+        { "mouse_forward", "Forward side button", "NONE" },
     };
     // What a mouse button can press, with how it's shown.
     struct PadChoice { const char* name; const char* label; };

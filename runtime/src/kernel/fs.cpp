@@ -7,7 +7,6 @@
 //   \Device\Harddisk0\Partition1    -> game/hdd       (read/write)
 //   \Device\Harddisk0\Cache0        -> game/hdd/cache (read/write)
 #include "../game.h"
-#include "../game.h"
 #include "fs.h"
 #if GAME_VBFA
 #include "../afro_text.h"
@@ -50,6 +49,10 @@ namespace afro::keyprompts
     bool IsTextureCache(const std::string& lowerName);
     void PatchRead(const std::string& cachePath, uint64_t fileOffset, uint32_t buffer, uint32_t length);
 }
+#endif
+
+#if GAME_AFRO
+namespace afro::waypoints { void FileOpened(const std::string& path); }   // afro_waypoints.cpp
 #endif
 
 using namespace afro;
@@ -641,6 +644,9 @@ namespace
         St32(handlePtr, CreateHandle(f));
         if (ioStatus) { St32(ioStatus, STATUS_SUCCESS); St32(ioStatus + 4, info); }
         Log("open \"%s\" -> %s%s", guest.c_str(), r.host.string().c_str(), f->isDirectory ? " (dir)" : "");
+#if GAME_AFRO
+        afro::waypoints::FileOpened(guest);
+#endif
         return STATUS_SUCCESS;
     }
 }

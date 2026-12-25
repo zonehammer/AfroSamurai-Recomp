@@ -1,6 +1,7 @@
 // Hosts Xenia's XMA decoder contexts and XAudio2 output for the runtime (see
 // apu.h). Xenia is BSD-licensed; its XMA decoding uses FFmpeg (LGPL).
 #include "apu/apu.h"
+#include "game.h"
 #include "gpu/renderer.h"
 #include "music.h"
 
@@ -21,6 +22,8 @@
 #if XE_PLATFORM_WIN32
 #include "xenia/apu/xaudio2/xaudio2_audio_driver.h"
 #endif
+
+namespace xe::apu { extern bool afro_xma_follow_chain; }   // xma_context_new.cc
 
 namespace afro::apu
 {
@@ -72,6 +75,10 @@ namespace afro::apu
                 return o;
             }();
             s_inline = !old;
+            // Afro Samurai: cutscene voices went silent after a packet without a frame start.
+            // AFRO_XMA_FOLLOW_CHAIN=0: as Xenia does it.
+            static const char* follow = std::getenv("AFRO_XMA_FOLLOW_CHAIN");
+            xe::apu::afro_xma_follow_chain = follow ? std::atoi(follow) != 0 : GAME_AFRO != 0;
             if (old)
                 s_contexts[i] = std::make_unique<xe::apu::XmaContextOld>();
             else

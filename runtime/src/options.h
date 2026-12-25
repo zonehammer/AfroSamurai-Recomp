@@ -67,26 +67,11 @@ namespace afro::options
     bool InfiniteGauge();    // the Battle Gauge
     void SetInfiniteGauge(bool v);
     // Stranglehold's cheats (ini_override.cpp; next start).
-    bool InfiniteHeals();      // Afro Samurai: heal points
-    void SetInfiniteHeals(bool v);
-    bool InstantRewind();      // Afro Samurai: no wait between time rewinds
-    void SetInstantRewind(bool v);
-    // Afro Samurai's own effects, 0 to 100 (as designed); the scripts ask for them (prompts.cpp).
-    int BlurStrength();
     int Bloom();
-    int ColourEffects();
-    void SetGameEffects(int blur, int bloom, int colours);
     // Afro Samurai: how strong the game's own effects are, 0 to 100 (100 = as designed; afro_cheats.cpp).
     int DofStrength();
     int ShakeStrength();
     void SetAfroEffects(int bloom, int dof, int shake);
-    // Afro Samurai's Customise page (afro_custom.cpp, afro_data.cpp).
-    bool OwnColours();         // next start
-    void SetOwnColours(bool v);
-    int Costume();             // 0 as chosen in the game, 1 .. 6 (next checkpoint)
-    void SetCostume(int v);
-    int SwordLook();           // 0 the ones she carries, 1 .. 9 (next checkpoint)
-    void SetSwordLook(int v);
     bool OneHitKills();
     void SetOneHitKills(bool v);
     bool InfiniteTequila();

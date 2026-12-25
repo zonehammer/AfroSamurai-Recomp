@@ -40,7 +40,7 @@ namespace afro::options
         std::atomic<bool> s_inCutscene{ false };
         std::atomic<int> s_videoMode{ GAME_AFRO ? 0 : 1 };
         int s_scale = 1, s_scaleRunning = 1;
-        std::atomic<int> s_aa{ 0 }, s_filter{ 0 }, s_fullscreen{ 0 }, s_showFps{ 0 }, s_sharpness{ 50 }, s_filmGrain{ 100 }, s_fov{ 90 }, s_widescreen{ 0 }, s_widescreenHud{ 1 }, s_hideBorders{ 0 }, s_vsync{ 0 }, s_buttonPrompts{ 0 }, s_mouseAim{ 1 }, s_mouseSens{ 50 }, s_mouseInvert{ 0 }, s_mouseDirect{ 1 }, s_mouseNative{ 1 }, s_skipIntro{ 1 }, s_musicMode{ 0 }, s_musicVolume{ 80 }, s_musicShuffle{ 1 }, s_outfit{ 0 }, s_hair{ 0 }, s_skin{ 0 }, s_brightness{ 0 }, s_contrast{ 100 }, s_gamma{ 100 }, s_saturation{ 100 }, s_aniso{ 1 }, s_hdMap{ 1 }, s_voices{ 0 }, s_godMode2{ 0 }, s_infiniteSp2{ 0 }, s_boost{ 0 }, s_boost2{ 0 }, s_splitScreen{ 0 }, s_deadzoneLeft{ 0 }, s_deadzoneRight{ 0 }, s_autoBackup{ 1 }, s_shaderCache{ 1 }, s_asyncShaders{ 1 }, s_shaderPreload{ 0 }, s_adaptiveWatch{ 1 }, s_refreshGpuMemory{ 0 }, s_gpuWait{ 1 }, s_rov{ 0 }, s_vibration{ 1 }, s_achievementPopups{ 1 }, s_godMode{ 0 }, s_infiniteAmmo{ 0 }, s_infiniteEnergy{ 0 }, s_infiniteGauge{ 0 }, s_oneHitKills{ 0 }, s_infiniteGold{ 0 }, s_infiniteTequila{ 0 }, s_fastBombs{ 0 }, s_infiniteHeals{ 0 }, s_instantRewind{ 0 }, s_blurStrength{ 15 }, s_bloom{ GAME_AFRO ? 100 : 50 }, s_dofStrength{ 100 }, s_shakeStrength{ 100 }, s_colourEffects{ 50 }, s_ownColours{ 1 }, s_costume{ 0 }, s_swordLook{ 0 }, s_cameraFov{ kGameCameraFov }, s_aimView{ 100 }, s_crosshair{ 100 }, s_effects30{ 1 }, s_motionBlur{ 1 }, s_depthOfField{ 1 }, s_cameraShake{ 1 }, s_language{ 0 }, s_screenFilter{ 0 }, s_screenFilterStrength{ 100 };
+        std::atomic<int> s_aa{ 0 }, s_filter{ 0 }, s_fullscreen{ 0 }, s_showFps{ 0 }, s_sharpness{ 50 }, s_filmGrain{ 100 }, s_fov{ 90 }, s_widescreen{ 0 }, s_widescreenHud{ 1 }, s_hideBorders{ 0 }, s_vsync{ 0 }, s_buttonPrompts{ 0 }, s_mouseAim{ 1 }, s_mouseSens{ 50 }, s_mouseInvert{ 0 }, s_mouseDirect{ 1 }, s_mouseNative{ 1 }, s_skipIntro{ 1 }, s_musicMode{ 0 }, s_musicVolume{ 80 }, s_musicShuffle{ 1 }, s_outfit{ 0 }, s_hair{ 0 }, s_skin{ 0 }, s_brightness{ 0 }, s_contrast{ 100 }, s_gamma{ 100 }, s_saturation{ 100 }, s_aniso{ 1 }, s_hdMap{ 1 }, s_voices{ 0 }, s_godMode2{ 0 }, s_infiniteSp2{ 0 }, s_boost{ 0 }, s_boost2{ 0 }, s_splitScreen{ 0 }, s_deadzoneLeft{ 0 }, s_deadzoneRight{ 0 }, s_autoBackup{ 1 }, s_shaderCache{ 1 }, s_asyncShaders{ 1 }, s_shaderPreload{ 0 }, s_adaptiveWatch{ 1 }, s_refreshGpuMemory{ 0 }, s_gpuWait{ 1 }, s_rov{ 0 }, s_vibration{ 1 }, s_achievementPopups{ 1 }, s_godMode{ 0 }, s_infiniteAmmo{ 0 }, s_infiniteEnergy{ 0 }, s_infiniteGauge{ 0 }, s_oneHitKills{ 0 }, s_infiniteGold{ 0 }, s_infiniteTequila{ 0 }, s_fastBombs{ 0 }, s_bloom{ GAME_AFRO ? 100 : 50 }, s_dofStrength{ 100 }, s_shakeStrength{ 100 }, s_cameraFov{ kGameCameraFov }, s_aimView{ 100 }, s_crosshair{ 100 }, s_effects30{ 1 }, s_motionBlur{ 1 }, s_depthOfField{ 1 }, s_cameraShake{ 1 }, s_language{ 0 }, s_screenFilter{ 0 }, s_screenFilterStrength{ 100 };
         // afro.ini lives next to the exe, where the launcher edits it - not in
         // whatever folder the game was started from (two copies drifted apart:
         // launcher settings "not saving"). An older copy in the current folder
@@ -279,7 +279,9 @@ namespace afro::options
         std::fprintf(f, "one_hit_kills = %d\ninfinite_focus = %d\n", s_oneHitKills.load(), s_infiniteGauge.load());
 #endif
         std::fprintf(f, "god_mode = %d\n", s_godMode.load());
+#if !GAME_AFRO
         std::fprintf(f, "infinite_ammo = %d\n", s_infiniteAmmo.load());
+#endif
 #if GAME_FR || GAME_JWSH || GAME_LP2 || GAME_DWG3 || GAME_QT || GAME_VBFA || GAME_AFRO   // the launcher's key
         std::fprintf(f, "# field_of_view: horizontal field of view in degrees at 16:9, %d-%d (%d = the game's own)\n", kMinCameraFov, kMaxCameraFov, kGameCameraFov);
         std::fprintf(f, "field_of_view = %d\n", s_cameraFov.load());
@@ -292,8 +294,10 @@ namespace afro::options
 #else
         std::fprintf(f, "camera_fov = %d\n", s_cameraFov.load());
 #endif
+#if !GAME_AFRO
         std::fprintf(f, "# effects_30fps: 1 = above 30 FPS, update particle effects (sparks, glaive hits) 30 times a second, as the game expects\n");
         std::fprintf(f, "effects_30fps = %d\n", s_effects30.load());
+#endif
         std::fprintf(f, "# achievement_popups: show \"Achievement unlocked\" pop-ups (1) or not (0)\n");
         std::fprintf(f, "achievement_popups = %d\n", s_achievementPopups.load());
         std::fprintf(f, "# video_mode: 1 = while a video plays, run at 30 FPS with the slower thread wake-ups (avoids video flicker)\n");
@@ -400,7 +404,7 @@ namespace afro::options
         std::fprintf(f, "motion_blur = %d\ndepth_of_field = %d\ncamera_shake = %d\n", s_motionBlur.load(), s_depthOfField.load(),
                      s_cameraShake.load());
 #endif
-        std::fprintf(f, "# language: 0 = Windows' language if the game has it, else English; 1 = English, 3 = German, 4 = French, 5 = Spanish, 6 = Italian (text and speech; restart)\n");
+        std::fprintf(f, "# language: 0 = Windows' language if the game has it, else English; 1 = English, 4 = French, 5 = Spanish, 6 = Italian (text and speech; restart)\n");
         std::fprintf(f, "language = %d\n", s_language.load());
         std::fprintf(f, "# shader_preload: 1 = build every cached shader before the first frame (slower start, no pop-in); 0 = build them in the background while the game starts\n");
         std::fprintf(f, "shader_preload = %d\n", s_shaderPreload.load());
@@ -647,18 +651,10 @@ namespace afro::options
                 else if (!std::strcmp(key, "infinite_energy")) s_infiniteEnergy = value != 0;
                 else if (!std::strcmp(key, "infinite_gauge")) s_infiniteGauge = value != 0;
                 else if (!std::strcmp(key, "infinite_sp")) s_infiniteGauge = value != 0;   // AFRO: the SP gauge
-                else if (!std::strcmp(key, "infinite_rage")) s_infiniteGauge = value != 0;
-                else if (!std::strcmp(key, "infinite_heals")) s_infiniteHeals = value != 0;
-                else if (!std::strcmp(key, "instant_rewind")) s_instantRewind = value != 0;
-                else if (!std::strcmp(key, "blur_strength")) s_blurStrength = Clamp(value, 0, 100);
                 else if (!std::strcmp(key, "bloom")) s_bloom = Clamp(value, 0, 100);
                 else if (!std::strcmp(key, "dof_strength")) s_dofStrength = Clamp(value, 0, 100);
                 else if (!std::strcmp(key, "shake_strength")) s_shakeStrength = Clamp(value, 0, 100);
                 else if (!std::strcmp(key, "infinite_focus")) s_infiniteGauge = value != 0;
-                else if (!std::strcmp(key, "colour_effects")) s_colourEffects = Clamp(value, 0, 100);
-                else if (!std::strcmp(key, "own_colours")) s_ownColours = value != 0;
-                else if (!std::strcmp(key, "outfit")) s_costume = Clamp(value, 0, 6);
-                else if (!std::strcmp(key, "sword_look")) s_swordLook = Clamp(value, 0, 9);
                 else if (!std::strcmp(key, "infinite_gold")) s_infiniteGold = value != 0;
                 else if (!std::strcmp(key, "one_hit_kills")) s_oneHitKills = value != 0;
                 else if (!std::strcmp(key, "infinite_tequila")) s_infiniteTequila = value != 0;
@@ -996,18 +992,7 @@ namespace afro::options
     void SetInfiniteEnergy(bool v) { s_infiniteEnergy = v; Save(); }
     bool InfiniteGauge() { return s_infiniteGauge.load(std::memory_order_relaxed) != 0; }
     void SetInfiniteGauge(bool v) { s_infiniteGauge = v; Save(); }
-    bool InfiniteHeals() { return s_infiniteHeals.load(std::memory_order_relaxed) != 0; }
-    void SetInfiniteHeals(bool v) { s_infiniteHeals = v; Save(); }
-    bool InstantRewind() { return s_instantRewind.load(std::memory_order_relaxed) != 0; }
-    void SetInstantRewind(bool v) { s_instantRewind = v; Save(); }
-    int BlurStrength() { return s_blurStrength.load(std::memory_order_relaxed); }
     int Bloom() { return s_bloom.load(std::memory_order_relaxed); }
-    int ColourEffects() { return s_colourEffects.load(std::memory_order_relaxed); }
-    void SetGameEffects(int blur, int bloom, int colours)
-    {
-        s_blurStrength = Clamp(blur, 0, 100), s_bloom = Clamp(bloom, 0, 100), s_colourEffects = Clamp(colours, 0, 100);
-        Save();
-    }
     int DofStrength() { return s_dofStrength.load(std::memory_order_relaxed); }
     int ShakeStrength() { return s_shakeStrength.load(std::memory_order_relaxed); }
     void SetAfroEffects(int bloom, int dof, int shake)
@@ -1015,12 +1000,6 @@ namespace afro::options
         s_bloom = Clamp(bloom, 0, 100), s_dofStrength = Clamp(dof, 0, 100), s_shakeStrength = Clamp(shake, 0, 100);
         Save();
     }
-    bool OwnColours() { return s_ownColours.load(std::memory_order_relaxed) != 0; }
-    void SetOwnColours(bool v) { s_ownColours = v; Save(); }
-    int Costume() { return s_costume.load(std::memory_order_relaxed); }
-    void SetCostume(int v) { s_costume = Clamp(v, 0, 6); Save(); }
-    int SwordLook() { return s_swordLook.load(std::memory_order_relaxed); }
-    void SetSwordLook(int v) { s_swordLook = Clamp(v, 0, 9); Save(); }
     bool OneHitKills() { return s_oneHitKills.load(std::memory_order_relaxed) != 0; }
     void SetOneHitKills(bool v) { s_oneHitKills = v; Save(); }
     bool InfiniteGold() { return s_infiniteGold.load(std::memory_order_relaxed) != 0; }

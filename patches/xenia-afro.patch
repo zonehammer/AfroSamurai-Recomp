@@ -18,7 +18,7 @@ index 00c42349d..307389334 100644
 +
  #endif  // XENIA_APU_XAUDIO2_XAUDIO2_API_H_
 diff --git a/src/xenia/apu/xma_context.cc b/src/xenia/apu/xma_context.cc
-index 27b07ba28..b86749a7d 100644
+index 27b07ba28..4af5b091e 100644
 --- a/src/xenia/apu/xma_context.cc
 +++ b/src/xenia/apu/xma_context.cc
 @@ -9,11 +9,11 @@
@@ -884,7 +884,7 @@ index 27b07ba28..b86749a7d 100644
      }
    }
 diff --git a/src/xenia/apu/xma_context.h b/src/xenia/apu/xma_context.h
-index 52e97ee47..37ee45347 100644
+index 52e97ee47..c0c852088 100644
 --- a/src/xenia/apu/xma_context.h
 +++ b/src/xenia/apu/xma_context.h
 @@ -14,8 +14,14 @@
@@ -1164,10 +1164,10 @@ index 52e97ee47..37ee45347 100644
  }  // namespace apu
 diff --git a/src/xenia/apu/xma_context_new.cc b/src/xenia/apu/xma_context_new.cc
 new file mode 100644
-index 000000000..6564d545c
+index 000000000..ade323625
 --- /dev/null
 +++ b/src/xenia/apu/xma_context_new.cc
-@@ -0,0 +1,1062 @@
+@@ -0,0 +1,1141 @@
 +/**
 +******************************************************************************
 +* Xenia : Xbox 360 Emulator Research Project                                 *
@@ -1209,6 +1209,15 @@ index 000000000..6564d545c
 +namespace gpu {
 +extern void (*afro_log_hook)(const char* text);
 +}  // namespace gpu
++namespace apu {
++// A buffer can carry several streams, a packet of each in turn. When the last
++// frame of a packet is followed by a packet of the same stream in which no
++// frame starts, and that one is the stream's last in the buffer, go on where
++// its skip count leads in the next buffer. Without it the decoder went on with
++// that buffer's packet 0, which belongs to another stream: in Afro Samurai a
++// cutscene's voice went silent from there on.
++bool afro_xma_follow_chain = false;
++}  // namespace apu
 +}  // namespace xe
 +#endif
 +
@@ -1439,6 +1448,9 @@ index 000000000..6564d545c
 +void XmaContextNew::ClearLocked(XMA_CONTEXT_DATA* data) {
 +  XELOGAPU("XmaContext: reset context {}", id());
 +
++#if XE_WET_RUNTIME
++  chain_pending_ = -1;
++#endif
 +  data->input_buffer_0_valid = 0;
 +  data->input_buffer_1_valid = 0;
 +  data->output_buffer_valid = 0;
@@ -1460,6 +1472,9 @@ index 000000000..6564d545c
 +  assert_true(is_allocated());
 +
 +  set_is_allocated(false);
++#if XE_WET_RUNTIME
++  chain_pending_ = -1;
++#endif
 +  auto context_ptr = memory()->TranslateVirtual(guest_ptr());
 +  std::memset(context_ptr, 0, sizeof(XMA_CONTEXT_DATA));  // Zero it.
 +}
@@ -1578,6 +1593,20 @@ index 000000000..6564d545c
 +      return;
 +    }
 +  }
++
++#if XE_WET_RUNTIME
++  if (chain_pending_ >= 0) {
++    const uint32_t packet = uint32_t(chain_pending_);
++    chain_pending_ = -1;
++    if (data->input_buffer_read_offset == kBitsPerPacketHeader &&
++        data->output_buffer_ptr == chain_pending_output_) {
++      FollowChain(data, packet);
++      if (!data->IsCurrentInputBufferValid()) {
++        return;
++      }
++    }
++  }
++#endif
 +
 +  uint8_t* current_input_buffer = GetCurrentInputBuffer(data);
 +
@@ -1845,6 +1874,16 @@ index 000000000..6564d545c
 +        id(), packet_index, next_packet_index);
 +  }
 +
++#if XE_WET_RUNTIME
++  if (afro_xma_follow_chain &&
++      (next_packet
++           ? xma::GetPacketFrameOffset(next_packet) > kMaxFrameSizeinBits
++           : next_packet_index > current_input_packet_count)) {
++    FollowChain(data, next_packet_index);
++    return;
++  }
++#endif
++
 +  uint32_t next_input_offset = GetNextPacketReadOffset(
 +      data, next_packet_index, current_input_packet_count);
 +
@@ -1877,6 +1916,46 @@ index 000000000..6564d545c
 +  data->input_buffer_read_offset = next_input_offset;
 +  return;
 +}
++
++#if XE_WET_RUNTIME
++// Go on at `packet`, counted from the start of the current buffer (it may be in
++// the next one), or the first after it in the stream in which a frame starts.
++void XmaContextNew::FollowChain(XMA_CONTEXT_DATA* data, uint32_t packet) {
++  for (int i = 0; i < 3 && data->IsCurrentInputBufferValid(); i++) {
++    const uint32_t count = data->GetCurrentInputBufferPacketCount();
++    const uint8_t* buffer = GetCurrentInputBuffer(data);
++    while (packet < count) {
++      const uint8_t* p = buffer + packet * kBytesPerPacket;
++      const uint32_t frame_offset = xma::GetPacketFrameOffset(p);
++      if (frame_offset <= kMaxFrameSizeinBits) {
++        data->input_buffer_read_offset =
++            packet * kBitsPerPacket + frame_offset;
++        return;
++      }
++      const uint32_t skip = xma::GetPacketSkipCount(p);
++      packet = skip == 0xFF ? count : packet + skip + 1;
++    }
++    packet -= count;
++    SwapInputBuffer(data);
++    static std::atomic<uint32_t> crossed{0};
++    const uint32_t n = ++crossed;
++    if (xe::gpu::afro_log_hook && (n & (n - 1)) == 0) {
++      char text[120];
++      std::snprintf(text, sizeof(text),
++                    "XMA: a stream followed into its next buffer at packet %u "
++                    "(%u so far)",
++                    packet, n);
++      xe::gpu::afro_log_hook(text);
++    }
++  }
++  // The next buffer isn't there yet: from Decode when it is.
++  if (!data->IsCurrentInputBufferValid()) {
++    chain_pending_ = int32_t(packet);
++    chain_pending_output_ = data->output_buffer_ptr;
++  }
++  data->input_buffer_read_offset = kBitsPerPacketHeader;
++}
++#endif
 +
 +//  Frame & Packet searching methods
 +
@@ -2232,10 +2311,10 @@ index 000000000..6564d545c
 +}  // namespace xe
 diff --git a/src/xenia/apu/xma_context_new.h b/src/xenia/apu/xma_context_new.h
 new file mode 100644
-index 000000000..a938c5b69
+index 000000000..deaff73e5
 --- /dev/null
 +++ b/src/xenia/apu/xma_context_new.h
-@@ -0,0 +1,146 @@
+@@ -0,0 +1,152 @@
 +/**
 + ******************************************************************************
 + * Xenia : Xbox 360 Emulator Research Project                                 *
@@ -2376,6 +2455,12 @@ index 000000000..a938c5b69
 +  // When true, the next decoded frame should skip leading subframes per
 +  // loop_subframe_skip (loop start adjustment).
 +  bool loop_start_skip_pending_ = false;
++#if XE_WET_RUNTIME
++  // See afro_xma_follow_chain.
++  void FollowChain(XMA_CONTEXT_DATA* data, uint32_t packet);
++  int32_t chain_pending_ = -1;        // packet to go on from in the next buffer
++  uint32_t chain_pending_output_ = 0; // the output buffer then: same sound
++#endif
 +};
 +
 +}  // namespace apu
@@ -2384,7 +2469,7 @@ index 000000000..a938c5b69
 +#endif  // XENIA_APU_XMA_CONTEXT_H_
 diff --git a/src/xenia/apu/xma_context_old_fr.cc b/src/xenia/apu/xma_context_old_fr.cc
 new file mode 100644
-index 000000000..695d8ec93
+index 000000000..eea60ce85
 --- /dev/null
 +++ b/src/xenia/apu/xma_context_old_fr.cc
 @@ -0,0 +1,924 @@
@@ -3314,7 +3399,7 @@ index 000000000..695d8ec93
 +}  // namespace xe
 diff --git a/src/xenia/apu/xma_context_old_fr.h b/src/xenia/apu/xma_context_old_fr.h
 new file mode 100644
-index 000000000..067154b3a
+index 000000000..3d9dda934
 --- /dev/null
 +++ b/src/xenia/apu/xma_context_old_fr.h
 @@ -0,0 +1,97 @@
@@ -3568,7 +3653,7 @@ index 8f6087b05..47c87eec0 100644
  
  static void set_name(HANDLE thread, const std::string_view name) {
 diff --git a/src/xenia/gpu/command_processor.cc b/src/xenia/gpu/command_processor.cc
-index ce08d19bd..78c1fbb3b 100644
+index ce08d19bd..2e16a8eeb 100644
 --- a/src/xenia/gpu/command_processor.cc
 +++ b/src/xenia/gpu/command_processor.cc
 @@ -9,6 +9,15 @@
@@ -4290,7 +4375,7 @@ index ce08d19bd..78c1fbb3b 100644
  }
  
 diff --git a/src/xenia/gpu/command_processor.h b/src/xenia/gpu/command_processor.h
-index ffc8eeffa..4397abe27 100644
+index ffc8eeffa..61e69675e 100644
 --- a/src/xenia/gpu/command_processor.h
 +++ b/src/xenia/gpu/command_processor.h
 @@ -10,6 +10,7 @@
@@ -4481,7 +4566,7 @@ index ffc8eeffa..4397abe27 100644
    uint32_t primary_buffer_size_ = 0;
 diff --git a/src/xenia/gpu/d3d12/afro_colour.h b/src/xenia/gpu/d3d12/afro_colour.h
 new file mode 100644
-index 000000000..76bf4db45
+index 000000000..043c7bf8b
 --- /dev/null
 +++ b/src/xenia/gpu/d3d12/afro_colour.h
 @@ -0,0 +1,218 @@
@@ -4705,7 +4790,7 @@ index 000000000..76bf4db45
 +#endif  // XENIA_GPU_D3D12_WET_COLOUR_H_
 diff --git a/src/xenia/gpu/d3d12/afro_depth24.h b/src/xenia/gpu/d3d12/afro_depth24.h
 new file mode 100644
-index 000000000..af8e03467
+index 000000000..e3153880c
 --- /dev/null
 +++ b/src/xenia/gpu/d3d12/afro_depth24.h
 @@ -0,0 +1,128 @@
@@ -4839,7 +4924,7 @@ index 000000000..af8e03467
 +#endif  // XENIA_GPU_D3D12_WET_DEPTH24_H_
 diff --git a/src/xenia/gpu/d3d12/afro_readback.h b/src/xenia/gpu/d3d12/afro_readback.h
 new file mode 100644
-index 000000000..16ef6f0b2
+index 000000000..af2e846f5
 --- /dev/null
 +++ b/src/xenia/gpu/d3d12/afro_readback.h
 @@ -0,0 +1,183 @@
@@ -5028,7 +5113,7 @@ index 000000000..16ef6f0b2
 +#endif  // XENIA_GPU_D3D12_WET_READBACK_H_
 diff --git a/src/xenia/gpu/d3d12/afro_smaa.h b/src/xenia/gpu/d3d12/afro_smaa.h
 new file mode 100644
-index 000000000..124461cb0
+index 000000000..871760fed
 --- /dev/null
 +++ b/src/xenia/gpu/d3d12/afro_smaa.h
 @@ -0,0 +1,742 @@
@@ -5776,7 +5861,7 @@ index 000000000..124461cb0
 +#endif  // XENIA_GPU_D3D12_WET_SMAA_H_
 diff --git a/src/xenia/gpu/d3d12/afro_smaa_tex.h b/src/xenia/gpu/d3d12/afro_smaa_tex.h
 new file mode 100644
-index 000000000..8c0efa4dd
+index 000000000..eab7ef6ea
 --- /dev/null
 +++ b/src/xenia/gpu/d3d12/afro_smaa_tex.h
 @@ -0,0 +1,15074 @@
@@ -20855,7 +20940,7 @@ index 000000000..8c0efa4dd
 +
 +#endif  // XENIA_GPU_D3D12_WET_SMAA_TEX_H_
 diff --git a/src/xenia/gpu/d3d12/d3d12_command_processor.cc b/src/xenia/gpu/d3d12/d3d12_command_processor.cc
-index 0ec70a7d1..349a9283d 100644
+index 0ec70a7d1..3e3e45aa9 100644
 --- a/src/xenia/gpu/d3d12/d3d12_command_processor.cc
 +++ b/src/xenia/gpu/d3d12/d3d12_command_processor.cc
 @@ -8,6 +8,9 @@
@@ -22820,7 +22905,7 @@ index 0ec70a7d1..349a9283d 100644
  }  // namespace xe
 +#endif
 diff --git a/src/xenia/gpu/d3d12/d3d12_command_processor.h b/src/xenia/gpu/d3d12/d3d12_command_processor.h
-index 88bdcb438..45338252a 100644
+index 88bdcb438..fa3630624 100644
 --- a/src/xenia/gpu/d3d12/d3d12_command_processor.h
 +++ b/src/xenia/gpu/d3d12/d3d12_command_processor.h
 @@ -74,6 +74,47 @@ class D3D12CommandProcessor : public CommandProcessor {
@@ -23067,7 +23152,7 @@ index 88bdcb438..45338252a 100644
    std::vector<D3D12_RESOURCE_BARRIER> barriers_;
  
 diff --git a/src/xenia/gpu/d3d12/d3d12_render_target_cache.cc b/src/xenia/gpu/d3d12/d3d12_render_target_cache.cc
-index 342d282cf..b4470c144 100644
+index 342d282cf..b8c13acf6 100644
 --- a/src/xenia/gpu/d3d12/d3d12_render_target_cache.cc
 +++ b/src/xenia/gpu/d3d12/d3d12_render_target_cache.cc
 @@ -1297,7 +1297,13 @@ bool D3D12RenderTargetCache::Resolve(const Memory& memory,
@@ -23203,7 +23288,7 @@ index c0bb7420a..d5680d710 100644
    // Returns true if any downloads were submitted to the command processor.
    bool InitializeTraceSubmitDownloads();
 diff --git a/src/xenia/gpu/d3d12/d3d12_shared_memory.cc b/src/xenia/gpu/d3d12/d3d12_shared_memory.cc
-index 901d45925..6f13cbf9e 100644
+index 901d45925..3c4457187 100644
 --- a/src/xenia/gpu/d3d12/d3d12_shared_memory.cc
 +++ b/src/xenia/gpu/d3d12/d3d12_shared_memory.cc
 @@ -317,6 +317,11 @@ bool D3D12SharedMemory::AllocateSparseHostGpuMemoryRange(
@@ -23219,7 +23304,7 @@ index 901d45925..6f13cbf9e 100644
      return true;
    }
 diff --git a/src/xenia/gpu/d3d12/d3d12_texture_cache.cc b/src/xenia/gpu/d3d12/d3d12_texture_cache.cc
-index b96c200b9..c35faf34a 100644
+index b96c200b9..987fa35c5 100644
 --- a/src/xenia/gpu/d3d12/d3d12_texture_cache.cc
 +++ b/src/xenia/gpu/d3d12/d3d12_texture_cache.cc
 @@ -10,6 +10,7 @@
@@ -23681,7 +23766,7 @@ index b96c200b9..c35faf34a 100644
      unsupported_format_features_used_[uint32_t(format)] |=
          is_signed ? kUnsupportedSnormBit : kUnsupportedUnormBit;
 diff --git a/src/xenia/gpu/d3d12/d3d12_texture_cache.h b/src/xenia/gpu/d3d12/d3d12_texture_cache.h
-index 0f9ffa650..f08668b54 100644
+index 0f9ffa650..ba154e993 100644
 --- a/src/xenia/gpu/d3d12/d3d12_texture_cache.h
 +++ b/src/xenia/gpu/d3d12/d3d12_texture_cache.h
 @@ -144,6 +144,16 @@ class D3D12TextureCache final : public TextureCache {
@@ -23722,7 +23807,7 @@ index 0f9ffa650..f08668b54 100644
                                               bool load_mips) override;
  
 diff --git a/src/xenia/gpu/d3d12/deferred_command_list.cc b/src/xenia/gpu/d3d12/deferred_command_list.cc
-index adaefcd4c..a71cae427 100644
+index adaefcd4c..c803686db 100644
 --- a/src/xenia/gpu/d3d12/deferred_command_list.cc
 +++ b/src/xenia/gpu/d3d12/deferred_command_list.cc
 @@ -8,6 +8,7 @@
@@ -23878,7 +23963,7 @@ index 1f68826d5..cbdcd1d0a 100644
  
    const D3D12CommandProcessor& command_processor_;
 diff --git a/src/xenia/gpu/d3d12/pipeline_cache.cc b/src/xenia/gpu/d3d12/pipeline_cache.cc
-index a81b19675..b89fc3ecb 100644
+index a81b19675..0b0d41330 100644
 --- a/src/xenia/gpu/d3d12/pipeline_cache.cc
 +++ b/src/xenia/gpu/d3d12/pipeline_cache.cc
 @@ -13,6 +13,7 @@
@@ -24211,7 +24296,7 @@ index a81b19675..b89fc3ecb 100644
    }
  }
 diff --git a/src/xenia/gpu/d3d12/pipeline_cache.h b/src/xenia/gpu/d3d12/pipeline_cache.h
-index d1ede5ffa..b93f6e6ed 100644
+index d1ede5ffa..d3ddeff0f 100644
 --- a/src/xenia/gpu/d3d12/pipeline_cache.h
 +++ b/src/xenia/gpu/d3d12/pipeline_cache.h
 @@ -10,6 +10,8 @@
@@ -24311,7 +24396,7 @@ index d1ede5ffa..b93f6e6ed 100644
    void CreateQueuedPipelinesOnProcessorThread();
    std::mutex creation_request_lock_;
 diff --git a/src/xenia/gpu/dxbc_shader_translator.cc b/src/xenia/gpu/dxbc_shader_translator.cc
-index 96b7759e6..c8784172b 100644
+index 96b7759e6..70a3d567f 100644
 --- a/src/xenia/gpu/dxbc_shader_translator.cc
 +++ b/src/xenia/gpu/dxbc_shader_translator.cc
 @@ -727,10 +727,32 @@ void DxbcShaderTranslator::StartPixelShader() {
@@ -24386,7 +24471,7 @@ index 23db4ec09..03a3c98ed 100644
  
      explicit Modification(uint64_t modification_value = 0)
 diff --git a/src/xenia/gpu/dxbc_shader_translator_fetch.cc b/src/xenia/gpu/dxbc_shader_translator_fetch.cc
-index 64ee66b9b..cc0326f14 100644
+index 64ee66b9b..1e68d7c2a 100644
 --- a/src/xenia/gpu/dxbc_shader_translator_fetch.cc
 +++ b/src/xenia/gpu/dxbc_shader_translator_fetch.cc
 @@ -14,6 +14,7 @@
@@ -24492,7 +24577,7 @@ index 64ee66b9b..cc0326f14 100644
    if (instr.opcode == FetchOpcode::kGetTextureWeights) {
      // FIXME(Triang3l): Mip lerp factor needs to be calculated, and the
 diff --git a/src/xenia/gpu/graphics_system.cc b/src/xenia/gpu/graphics_system.cc
-index aa96166ef..c6e74f731 100644
+index aa96166ef..61169c498 100644
 --- a/src/xenia/gpu/graphics_system.cc
 +++ b/src/xenia/gpu/graphics_system.cc
 @@ -9,6 +9,12 @@
@@ -24673,7 +24758,7 @@ index aa96166ef..c6e74f731 100644
          uint64_t last_frame_time = Clock::QueryGuestTickCount();
          while (vsync_worker_running_) {
 diff --git a/src/xenia/gpu/graphics_system.h b/src/xenia/gpu/graphics_system.h
-index 8994b20bc..9b109dec2 100644
+index 8994b20bc..987a56a26 100644
 --- a/src/xenia/gpu/graphics_system.h
 +++ b/src/xenia/gpu/graphics_system.h
 @@ -34,6 +34,34 @@ class Emulator;
@@ -24712,7 +24797,7 @@ index 8994b20bc..9b109dec2 100644
  
  class GraphicsSystem {
 diff --git a/src/xenia/gpu/render_target_cache.cc b/src/xenia/gpu/render_target_cache.cc
-index 5c070f14e..29218c308 100644
+index 5c070f14e..cbaf3e863 100644
 --- a/src/xenia/gpu/render_target_cache.cc
 +++ b/src/xenia/gpu/render_target_cache.cc
 @@ -10,6 +10,7 @@
@@ -24944,7 +25029,7 @@ index 5c070f14e..29218c308 100644
        if (host_depth_encoding_different) {
          it->second.GetHostDepthRenderTarget(dest.GetDepthFormat()) = dest;
 diff --git a/src/xenia/gpu/render_target_cache.h b/src/xenia/gpu/render_target_cache.h
-index 6adf4f364..0c492a58f 100644
+index 6adf4f364..bb73f91aa 100644
 --- a/src/xenia/gpu/render_target_cache.h
 +++ b/src/xenia/gpu/render_target_cache.h
 @@ -10,6 +10,7 @@
@@ -25051,7 +25136,7 @@ index 50694fdfe..b7e2f7307 100644
      GlobalWatchCallback callback, void* callback_context) {
    GlobalWatch* watch = new GlobalWatch;
 diff --git a/src/xenia/gpu/shared_memory.h b/src/xenia/gpu/shared_memory.h
-index 23249236c..fb78778ee 100644
+index 23249236c..1ea3af430 100644
 --- a/src/xenia/gpu/shared_memory.h
 +++ b/src/xenia/gpu/shared_memory.h
 @@ -26,12 +26,18 @@ namespace gpu {
@@ -25108,7 +25193,7 @@ index e0fd8440d..15115f823 100644
                                    builder_->makeUintConstant(6)));
          {
 diff --git a/src/xenia/gpu/texture_cache.cc b/src/xenia/gpu/texture_cache.cc
-index 46820e2bb..88c8254da 100644
+index 46820e2bb..c702a5016 100644
 --- a/src/xenia/gpu/texture_cache.cc
 +++ b/src/xenia/gpu/texture_cache.cc
 @@ -11,7 +11,14 @@
@@ -25422,7 +25507,7 @@ index 46820e2bb..88c8254da 100644
    // invalidated by their shared memory watches.
    uint32_t resolve_page_first = address_first >> 12;
 diff --git a/src/xenia/gpu/texture_cache.h b/src/xenia/gpu/texture_cache.h
-index c892eee32..1aa7ba0b8 100644
+index c892eee32..c4acaafce 100644
 --- a/src/xenia/gpu/texture_cache.h
 +++ b/src/xenia/gpu/texture_cache.h
 @@ -16,6 +16,7 @@
@@ -25552,7 +25637,7 @@ index c892eee32..1aa7ba0b8 100644
        textures_;
  
 diff --git a/src/xenia/gpu/vulkan/vulkan_command_processor.cc b/src/xenia/gpu/vulkan/vulkan_command_processor.cc
-index 7df306c12..2c4b1e29b 100644
+index 7df306c12..a1608f3aa 100644
 --- a/src/xenia/gpu/vulkan/vulkan_command_processor.cc
 +++ b/src/xenia/gpu/vulkan/vulkan_command_processor.cc
 @@ -1258,7 +1258,13 @@ void VulkanCommandProcessor::IssueSwap(uint32_t frontbuffer_ptr,
@@ -25651,7 +25736,7 @@ index c52875ec6..79fb0afe7 100644
  
 diff --git a/src/xenia/ui/d3d12/afro_nis.h b/src/xenia/ui/d3d12/afro_nis.h
 new file mode 100644
-index 000000000..f9288219e
+index 000000000..c4c4e7bbf
 --- /dev/null
 +++ b/src/xenia/ui/d3d12/afro_nis.h
 @@ -0,0 +1,450 @@
@@ -26123,7 +26208,7 @@ index 98eb495da..3803cb13d 100644
  
  #endif  // XENIA_UI_D3D12_D3D12_API_H_
 diff --git a/src/xenia/ui/d3d12/d3d12_presenter.cc b/src/xenia/ui/d3d12/d3d12_presenter.cc
-index 337cbd922..9c6945674 100644
+index 337cbd922..53023861d 100644
 --- a/src/xenia/ui/d3d12/d3d12_presenter.cc
 +++ b/src/xenia/ui/d3d12/d3d12_presenter.cc
 @@ -21,6 +21,9 @@
@@ -26467,7 +26552,7 @@ index 337cbd922..9c6945674 100644
        }
      }
 diff --git a/src/xenia/ui/d3d12/d3d12_presenter.h b/src/xenia/ui/d3d12/d3d12_presenter.h
-index a02a7e5b6..e67eee9a5 100644
+index a02a7e5b6..a1544b187 100644
 --- a/src/xenia/ui/d3d12/d3d12_presenter.h
 +++ b/src/xenia/ui/d3d12/d3d12_presenter.h
 @@ -11,6 +11,8 @@
@@ -26602,7 +26687,7 @@ index 287b64cb8..b25a89396 100644
    }
  
 diff --git a/src/xenia/ui/presenter.cc b/src/xenia/ui/presenter.cc
-index ab28ca4b4..7824b9dfe 100644
+index ab28ca4b4..7c6610637 100644
 --- a/src/xenia/ui/presenter.cc
 +++ b/src/xenia/ui/presenter.cc
 @@ -10,6 +10,7 @@
@@ -26768,7 +26853,7 @@ index ab28ca4b4..7824b9dfe 100644
           ffx_last_size.second < output_height_clamped)) {
        // AMD FidelityFX Super Resolution - upsample along at least one axis.
 diff --git a/src/xenia/ui/presenter.h b/src/xenia/ui/presenter.h
-index b1d38224e..4aaca6c24 100644
+index b1d38224e..ee3519cbc 100644
 --- a/src/xenia/ui/presenter.h
 +++ b/src/xenia/ui/presenter.h
 @@ -13,6 +13,7 @@

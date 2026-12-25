@@ -3085,6 +3085,27 @@ namespace
                 afro::renderer_host::Log(text);
                 continue;
             }
+            // AFRO_DARK_LOG=1: no files, only when the picture goes black and comes back.
+            static const bool s_darkLog = std::getenv("AFRO_DARK_LOG") != nullptr;
+            if (s_darkLog)
+            {
+                static bool s_dark = false;
+                static auto s_since = std::chrono::steady_clock::now();
+                uint64_t bright = 0, count = 0;
+                for (uint32_t y = 0; y < image.height; y += 7)
+                    for (uint32_t x = 0; x < image.width; x += 7, count++)
+                        bright += image.data[y * image.stride + x * 4 + 1];
+                const bool dark = bright < count;   // below 1 of 255
+                if (dark != s_dark)
+                {
+                    const auto now = std::chrono::steady_clock::now();
+                    char text[96];
+                    std::snprintf(text, sizeof(text), "Dark: picture %s after %d ms (capture %d)", dark ? "went black" : "is back", int(std::chrono::duration_cast<std::chrono::milliseconds>(now - s_since).count()), n);
+                    afro::renderer_host::Log(text);
+                    s_dark = dark, s_since = now;
+                }
+                continue;
+            }
             char name[64];
             std::snprintf(name, sizeof(name), "frame_%05d.ppm", n);
             FILE* f = std::fopen((dir / name).string().c_str(), "wb");
@@ -3435,7 +3456,8 @@ namespace afro::renderer
         // AFRO_NATIVE_2X_MSAA=0/1 overrides.
         if (GAME_FNC || GAME_DS)   // Fracture: Xenia's default
             cvars::native_2x_msaa = false;
-        xe::gpu::afro_rt_no_edram_wrap = GAME_FNC || GAME_DS;   // Fracture: Xenia's default
+        // (Afro Samurai: else black frames as the camera cuts, a depth pass at tile 736 takes the picture at tile 0.)
+        xe::gpu::afro_rt_no_edram_wrap = GAME_FNC || GAME_DS || GAME_AFRO;   // Fracture: Xenia's default
         if (const char* v = std::getenv("AFRO_RT_NO_EDRAM_WRAP"))
             xe::gpu::afro_rt_no_edram_wrap = std::atoi(v) != 0;
         if (const char* v = std::getenv("AFRO_NATIVE_2X_MSAA"))

@@ -385,8 +385,11 @@ namespace afro::icons
             if (keys(b.pad, label))
             {
                 if (label.kind == Label::Kind::Mouse)
-                    return Paint(w, h, s, [&](float x, float y) { return Mouse(x - cx, y - cy, label.mouseButton); });
-                const float hx = b.w == 128 ? 45.0f : 28.0f, hy = b.w == 128 ? 21.5f : 25.0f;
+                {
+                    const float big = b.h == 128 ? 1.6f : 1.0f;   // (the tall pictures are shown smaller)
+                    return Paint(w, h, s, [&](float x, float y) { return Mouse((x - cx) / big, (y - cy) / big, label.mouseButton); });
+                }
+                const float hx = b.w == 128 ? 45.0f : 28.0f, hy = b.w == 128 ? 21.5f : b.h == 128 ? 32.0f : 25.0f;
                 const Mark m = Words(label.text, 2 * hx - 15, label.text.size() == 1 ? 27.0f : 22.0f);
                 return Paint(w, h, s, [&](float x, float y) { return Plate(x - cx, y - cy, hx, hy, 5, &m); });
             }
