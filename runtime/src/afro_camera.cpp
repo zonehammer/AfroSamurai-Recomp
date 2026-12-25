@@ -1,8 +1,11 @@
 // Afro Samurai: the play camera - field of view and the mouse turning it 1:1.
 //
 // sub_827B9C58 (camera, f1 = seconds) is the camera behind Afro: +276 is its turn and +280 its
-// tilt in radians, +436 the tilt it goes back to. It turns
-// itself behind Afro while neither axis of the right stick (sub_827B20E8, sub_827B2090) is moved.
+// tilt in radians, +436 the tilt it goes back to. It turns itself
+// behind Afro while neither axis of the right stick (sub_827B20E8, sub_827B2090) is moved. Each
+// frame it works distance, turn and tilt (+272 to +280) out anew from where the camera stands,
+// moves them with the stick, and makes a place of them again with sub_82805118 (r4 = +272): the
+// mouse's turn goes in there, its tilt at the start.
 #include "game.h"
 
 #if GAME_AFRO
@@ -29,6 +32,8 @@ namespace
     using Clock = std::chrono::steady_clock;
     Clock::time_point s_moved{};
     bool s_inside = false;
+    float s_mouseTurn = 0;   // radians, for this frame
+    constexpr uint32_t kFromPlayCamera = 0x827BAA00;   // where sub_827B9C58 calls sub_82805118
 
     float LoadF(uint8_t* base, uint32_t a)
     {
@@ -54,32 +59,49 @@ PPC_FUNC(sub_827B20E8)
         ctx.f1.f64 = 0.25;   // only asked "is the stick moved?" here
 }
 
+extern "C" void __imp__sub_82805118(PPCContext& ctx, uint8_t* base);
+PPC_FUNC(sub_82805118)
+{
+    if (s_mouseTurn != 0 && uint32_t(ctx.lr) == kFromPlayCamera)
+    {
+        const uint32_t turn = ctx.r4.u32 + 4;
+        StoreF(base, turn, std::remainder(LoadF(base, turn) + s_mouseTurn, 6.2831853f));
+        s_mouseTurn = 0;
+    }
+    __imp__sub_82805118(ctx, base);
+}
+
 PPC_FUNC(sub_827B9C58)
 {
     static std::atomic<bool> s_logged{ false };
     static const bool s_log = std::getenv("AFRO_MLOOK_LOG") != nullptr;
     const uint32_t self = ctx.r3.u32;
+    const float turn0 = LoadF(base, self + kTurn), tilt0 = LoadF(base, self + kTilt);
     double dx = 0, dy = 0;
     if (!s_logged.exchange(true))
-        afro::Log("Camera: the play camera runs ");
+        afro::Log("Camera: the play camera runs");
     if (afro::options::MouseAim() && afro::options::MouseNative() && afro::TakeLookDelta(dx, dy) && (dx || dy))
     {
         s_moved = Clock::now();
         // Sensitivity 100: 0.035 degrees per mouse count.
         const double radPerCount = afro::options::MouseSensitivity() / 100.0 * 0.035 * 3.14159265358979 / 180.0;
         double tilt = dy * radPerCount * (afro::options::MouseInvertY() ? -1 : 1);
-        StoreF(base, self + kTurn, float(LoadF(base, self + kTurn) + dx * radPerCount));
+        s_mouseTurn = float(dx * radPerCount);
         StoreF(base, self + kTilt, float(LoadF(base, self + kTilt) + tilt));
         StoreF(base, self + kRestTilt, LoadF(base, self + kTilt));
     }
     s_inside = true;
     __imp__sub_827B9C58(ctx, base);
     s_inside = false;
+    s_mouseTurn = 0;
     if (MouseHolds())
         StoreF(base, self + kRestTilt, LoadF(base, self + kTilt));
     if (s_log)
     {
         static auto s_last = Clock::now();
+        if (dx || dy)
+            afro::Log("Mouse: %+.0f %+.0f turned %+.3f deg, tilted %+.3f deg", dx, dy,
+                      std::remainder(LoadF(base, self + kTurn) - turn0, 6.2831853f) * 57.29578, (LoadF(base, self + kTilt) - tilt0) * 57.29578);
         if (Clock::now() - s_last > std::chrono::milliseconds(250))
         {
             s_last = Clock::now();

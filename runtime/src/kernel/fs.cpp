@@ -640,6 +640,8 @@ namespace
                 if (file == "sega.usm")   // all the startup logos are in this one
 #elif GAME_BLADES
                 if (file == "gaijin.wmv")   // the studio's logo; intro.wmv is the story's
+#elif GAME_AFRO
+                if (file.rfind("bng", 0) == 0)   // bng_eu.bik: both logos; two_headbands.bik is the story's
 #else
                 if (file == "thq_logo_hd.bik" || file == "paradoxcp_logo.bik" || file == "nsi_logo.bik" ||
                     file == "title_legal.bik")

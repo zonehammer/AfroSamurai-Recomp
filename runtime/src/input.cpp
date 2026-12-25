@@ -1541,7 +1541,7 @@ namespace afro
         uint16_t extra = 0;
         int16_t klx = 0, kly = 0, krx = 0, kry = 0;
         // skip_intro: A taps (0.1 s every 0.4 s) while a startup logo movie plays.
-        if (s_introPlaying && options::SkipIntro())
+        if (s_introPlaying && options::SkipIntro() && !GAME_AFRO)   // Afro Samurai: afro_movies.cpp
         {
             double t = SinceStart() - s_introSince;
             if (t > 30)   // never longer than any intro (in case the end is never seen)
