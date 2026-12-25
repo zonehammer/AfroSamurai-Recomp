@@ -823,7 +823,7 @@ constexpr uint32_t kPm4XeSwap = 0x64;
 namespace afro::fnc { void FrameTick(); }
 #endif
 
-#if GAME_FR || GAME_LP2 || GAME_DWG3 || GAME_QT || GAME_VBFA || GAME_BLADES || GAME_AFRO
+#if GAME_FR || GAME_LP2 || GAME_DWG3 || GAME_QT || GAME_VBFA || GAME_AFRO
 namespace afro::prompts { void OnFrame(); }
 #endif
 #if GAME_DWG3
@@ -887,7 +887,7 @@ static void NotePerformance()
 #if GAME_JWSH
     afro::VideoPoll();   // movies at 30 FPS while one plays (kernel/fs.cpp)
 #endif
-#if GAME_FR || GAME_LP2 || GAME_DWG3 || GAME_QT || GAME_VBFA || GAME_BLADES || GAME_AFRO
+#if GAME_FR || GAME_LP2 || GAME_DWG3 || GAME_QT || GAME_VBFA || GAME_AFRO
     afro::prompts::OnFrame();   // button icons follow the input device
 #endif
 #if GAME_DWG3

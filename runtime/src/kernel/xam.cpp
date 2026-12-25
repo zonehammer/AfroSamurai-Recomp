@@ -326,7 +326,7 @@ GUEST_IMPORT(XamNotifyCreateListener)
     {
         std::lock_guard lock(DispatchLock());
         s_listeners.push_back(l);
-#if GAME_FR || GAME_JWSH || GAME_LP2 || GAME_QT || GAME_VBFA || GAME_BLADES || GAME_AFRO
+#if GAME_FR || GAME_JWSH || GAME_LP2 || GAME_QT || GAME_VBFA || GAME_AFRO
         // The console's startup notifications, for the first listener that takes
         // system ones (as Xenia does): system UI on and off, sign-in changed and
         // input devices changed, each twice. Fracture's front end waits for the

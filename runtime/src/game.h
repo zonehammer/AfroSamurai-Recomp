@@ -15,5 +15,4 @@
 #define GAME_DWG3 0
 #define GAME_QT 0
 #define GAME_VBFA 0
-#define GAME_BLADES 0    // the template this repo was copied from
 #define GAME_AFRO 1

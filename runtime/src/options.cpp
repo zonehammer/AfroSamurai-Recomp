@@ -34,7 +34,7 @@ namespace afro::options
         std::atomic<int> s_monitorHz{ 0 };   // read once, when "match monitor" is first used
         std::atomic<bool> s_vsyncRunning{ false };   // V-Sync as the screen has it now
         std::atomic<float> s_pacedFps{ 0 };   // the frame limiter's target when frames are paced to the display (0: none)
-        std::atomic<int> s_fps{ GAME_DWG3 || GAME_BLADES || GAME_AFRO ? 60 : 30 };
+        std::atomic<int> s_fps{ GAME_DWG3 || GAME_AFRO ? 60 : 30 };
         std::atomic<int> s_fpsOverride{ 0 };   // video mode: temporary 30 FPS (not saved)
         std::atomic<int> s_cutsceneFps{ 1 };   // in-game cutscenes at 30 FPS
         std::atomic<bool> s_inCutscene{ false };
@@ -145,10 +145,6 @@ namespace afro::options
             // 30 FPS on the console; 60 on a PC with 60 Hz vblanks), and times its
             // world from the clock. The vblank rate is the cap: 30 by default.
             renderer::SetVsyncRate(uint32_t(fps));
-#elif GAME_BLADES
-            // Afro Samurai: one present per vblank, and the world moves by real time
-            // (afro_fps.cpp).
-            renderer::SetVsyncRate(uint32_t(fps));
 #else
             // Conan presents every second vblank (its 30 FPS on the console), so the
             // guest vblank runs at twice the frame rate. Its game timing follows
@@ -187,7 +183,7 @@ namespace afro::options
             // Fracture has no frame limiter of its own: it presents every second guest vblank,
             // so pacing runs the vblank at the paced rate instead.
             // Games with one present per vblank (above) run it at the paced rate itself.
-            constexpr double kVblanksPerFrame = GAME_DS || GAME_BLADES || GAME_AFRO ? 1.0 : 2.0;
+            constexpr double kVblanksPerFrame = GAME_DS || GAME_AFRO ? 1.0 : 2.0;
 #if GAME_DWG3
             // The vblank keeps the game's 60, at the display's exact 60th with V-Sync.
             if (paced > 0 && std::abs(hz / std::round(hz / 60) - 60) < 0.3)
@@ -227,7 +223,7 @@ namespace afro::options
         std::fprintf(f, "filter = %d\n", s_filter.load());
         std::fprintf(f, "# sharpness (NVIDIA Image Scaling): 0 to 100\n");
         std::fprintf(f, "sharpness = %d\n", s_sharpness.load());
-#if !(GAME_FNC || GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2 || GAME_DWG3 || GAME_QT || GAME_VBFA || GAME_BLADES || GAME_AFRO)
+#if !(GAME_FNC || GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2 || GAME_DWG3 || GAME_QT || GAME_VBFA || GAME_AFRO)
         std::fprintf(f, "# adaptive_watch: 1 = skip write traps on memory the game rewrites every frame (faster), 0 = trap every write\n");
         std::fprintf(f, "adaptive_watch = %d\n", s_adaptiveWatch.load());
 #endif
@@ -282,24 +278,9 @@ namespace afro::options
         std::fprintf(f, "# cheats (work at once): god_mode = no damage, one_hit_kills, infinite_focus\n");
         std::fprintf(f, "one_hit_kills = %d\ninfinite_focus = %d\n", s_oneHitKills.load(), s_infiniteGauge.load());
 #endif
-#if GAME_BLADES
-        std::fprintf(f, "# blur_strength, bloom, colour_effects: how strong the game's own motion blur, glow and colour tints are, 0 to 100 (100 = as designed)\n");
-        std::fprintf(f, "blur_strength = %d\nbloom = %d\ncolour_effects = %d\n", s_blurStrength.load(), s_bloom.load(), s_colourEffects.load());
-        std::fprintf(f, "# own_colours: 1 = what you made in the launcher's Customise page is worn (next start)\n");
-        std::fprintf(f, "own_colours = %d\n", s_ownColours.load());
-        std::fprintf(f, "# outfit (next checkpoint): 0 = as chosen in the game, 1 = base, 2 = winter, 3 = Skyguard, 4 = dragon form, 5 = Zero, 6 = Michelle\n");
-        std::fprintf(f, "outfit = %d\n", s_costume.load());
-        std::fprintf(f, "# sword_look (next checkpoint): 0 = the ones she carries, 1 = Katanas, 2 to 9 = the others, in the launcher's order\n");
-        std::fprintf(f, "sword_look = %d\n", s_swordLook.load());
-        std::fprintf(f, "# cheats (work at once): god_mode = no damage, one_hit_kills, infinite_rage, infinite_ammo, infinite_heals = heal points, instant_rewind = no wait between time rewinds\n");
-        std::fprintf(f, "one_hit_kills = %d\n", s_oneHitKills.load());
-        std::fprintf(f, "infinite_rage = %d\n", s_infiniteGauge.load());
-        std::fprintf(f, "infinite_heals = %d\n", s_infiniteHeals.load());
-        std::fprintf(f, "instant_rewind = %d\n", s_instantRewind.load());
-#endif
         std::fprintf(f, "god_mode = %d\n", s_godMode.load());
         std::fprintf(f, "infinite_ammo = %d\n", s_infiniteAmmo.load());
-#if GAME_FR || GAME_JWSH || GAME_LP2 || GAME_DWG3 || GAME_QT || GAME_VBFA || GAME_BLADES || GAME_AFRO   // the launcher's key
+#if GAME_FR || GAME_JWSH || GAME_LP2 || GAME_DWG3 || GAME_QT || GAME_VBFA || GAME_AFRO   // the launcher's key
         std::fprintf(f, "# field_of_view: horizontal field of view in degrees at 16:9, %d-%d (%d = the game's own)\n", kMinCameraFov, kMaxCameraFov, kGameCameraFov);
         std::fprintf(f, "field_of_view = %d\n", s_cameraFov.load());
 #if GAME_QT
@@ -363,7 +344,7 @@ namespace afro::options
         std::fprintf(f, "# mouse_direct: 1 = the mouse turns the camera by how far it moves (no stick speed limit); 0 = the mouse acts as a stick\n");
         std::fprintf(f, "mouse_direct = %d\n", s_mouseDirect.load());
 #endif
-#if GAME_WET || GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2 || GAME_QT || GAME_VBFA || GAME_BLADES || GAME_AFRO
+#if GAME_WET || GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2 || GAME_QT || GAME_VBFA || GAME_AFRO
         std::fprintf(f, "# mouse_native: 1 = the mouse turns the third-person camera directly (native mouse look); 0 = through the right stick\n");
         std::fprintf(f, "mouse_native = %d\n", s_mouseNative.load());
 #endif
@@ -682,7 +663,7 @@ namespace afro::options
                 else if (!std::strcmp(key, "one_hit_kills")) s_oneHitKills = value != 0;
                 else if (!std::strcmp(key, "infinite_tequila")) s_infiniteTequila = value != 0;
                 else if (!std::strcmp(key, "fast_bombs")) s_fastBombs = value != 0;
-#if GAME_FR || GAME_JWSH || GAME_LP2 || GAME_DWG3 || GAME_QT || GAME_VBFA || GAME_BLADES || GAME_AFRO
+#if GAME_FR || GAME_JWSH || GAME_LP2 || GAME_DWG3 || GAME_QT || GAME_VBFA || GAME_AFRO
                 else if (!std::strcmp(key, "field_of_view")) s_cameraFov = Clamp(value, kMinCameraFov, kMaxCameraFov);
 #else
                 else if (!std::strcmp(key, "camera_fov")) s_cameraFov = Clamp(value, kMinCameraFov, kMaxCameraFov);
@@ -721,7 +702,7 @@ namespace afro::options
         // mouse look would take the mouse away from the right stick with no
         // hook to give it to.
         s_mouseDirect = false;
-#if !(GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2 || GAME_QT || GAME_VBFA || GAME_BLADES || GAME_AFRO)
+#if !(GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2 || GAME_QT || GAME_VBFA || GAME_AFRO)
         s_mouseNative = false;   // Dark Sector: ds_mouselook.cpp; Fracture: mouselook.cpp; Lost Planet 2: lp2_mouselook.cpp; Quantum Theory: qt_camera.cpp; Viking, Afro Samurai: afro_fps.cpp
 #endif
         s_musicMode = 0;
@@ -750,7 +731,7 @@ namespace afro::options
             s_gpuWait = std::atoi(v) != 0;
         if (const char* v = std::getenv("AFRO_ADAPTIVE_WATCH"))
             s_adaptiveWatch = std::atoi(v) != 0;
-#if GAME_FNC || GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2 || GAME_DWG3 || GAME_QT || GAME_VBFA || GAME_BLADES || GAME_AFRO
+#if GAME_FNC || GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2 || GAME_DWG3 || GAME_QT || GAME_VBFA || GAME_AFRO
         // Fight Night, Fracture and every recomp since: always off, and not offered. Skipping
         // write traps on pages the game rewrites every frame left the GPU
         // drawing from stale copies now and then (Fight Night: flicker on the

@@ -424,24 +424,6 @@ namespace afro
                                      : "STALL: no frame presented in the last %u s (%llu so far). Thread states:", interval,
                 (unsigned long long)frames);
             lastFrames = frames;
-#if GAME_BLADES
-            // The engine's loading: pieces at work, and the queue of those to come.
-            Log("  Loading: %d at work; queue %08X, %d waiting", int(Ld32(0x82AC3C6C)), Ld32(0x82AC8520), int(Ld32(0x82AC8524)));
-            const uint32_t owner = Ld32(0x82AC81D8), busy = owner >= 0x10000 ? Ld32(owner) : 0,
-                           job = busy >= 0x10000 ? Ld32(busy + 64) : 0;
-            for (uint32_t at : { Ld32(0x82AC8520), owner, busy, busy >= 0x10000 ? Ld32(busy + 4) : 0, job, job >= 0x10000 ? Ld32(job) : 0 })
-                if (at >= 0x10000)
-                {
-                    std::string words;
-                    for (uint32_t i = 0; i < 96; i += 4)
-                    {
-                        char w[12];
-                        std::snprintf(w, sizeof(w), " %08X", Ld32(at + i));
-                        words += w;
-                    }
-                    Log("    [%08X]%s", at, words.c_str());
-                }
-#endif
             std::vector<std::shared_ptr<GuestThread>> threads;
             {
                 std::lock_guard lock(s_threadLock);

@@ -1861,7 +1861,7 @@ namespace
                 static const char* kNames[] = { "Automatic", "A B X Y", "PlayStation", "Keyboard / mouse" };
                 int pick = afro::options::ButtonPrompts();
                 if (RowCombo("Button prompts", &pick, kNames, 4,
-#if GAME_FR || GAME_LP2 || GAME_QT || GAME_VBFA || GAME_BLADES || GAME_AFRO
+#if GAME_FR || GAME_LP2 || GAME_QT || GAME_VBFA || GAME_AFRO
                              "Automatic: whatever you used last. Keyboard and mouse keys, PlayStation symbols for a "
                              "PlayStation controller, A B X Y for any other. Changes straight away."))
 #else
@@ -2007,15 +2007,13 @@ namespace
                     afro::options::SetFov(pick);
             }
 #endif
-#if GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2 || GAME_DWG3 || GAME_QT || GAME_VBFA || GAME_BLADES || GAME_AFRO
+#if GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2 || GAME_DWG3 || GAME_QT || GAME_VBFA || GAME_AFRO
             {
                 int fov = afro::options::CameraFov(), pick = fov;
 #if GAME_DWG3
                 Row("Field of view", "Horizontal, in degrees at 16:9 (wider screens see more at the sides). 59 is the game's own.");
 #elif GAME_VBFA
                 Row("Field of view", "Horizontal, in degrees at 16:9. 86 is the game's own. Higher shows more around you.");
-#elif GAME_BLADES
-                Row("Field of view", "Horizontal, in degrees at 16:9. 90 is the game's own; cutscenes keep their framing.");
 #elif GAME_QT
                 Row("Field of view", "Horizontal, in degrees at 16:9. 81 is the game's own; aiming still zooms in, and cutscenes keep their framing.");
 #elif GAME_LP2
@@ -2154,20 +2152,6 @@ namespace
                     afro::options::SetScreenFilter(nsf, nsfs);
                     ApplyPostProcessing();
                 }
-#if GAME_BLADES
-                {
-                    const int blur = afro::options::BlurStrength(), bloom = afro::options::Bloom(), tint = afro::options::ColourEffects();
-                    int nBlur = blur, nBloom = bloom, nTint = tint;
-                    Row("Motion blur", "The smear when you dash and turn. 100% is the game's own.");
-                    Slider("##blurstrength", &nBlur, 0, 100, "%d%%");
-                    Row("Bloom", "The glow round bright things. 100% is the game's own.");
-                    Slider("##bloom", &nBloom, 0, 100, "%d%%");
-                    Row("Colour filter", "The tint each level lays over the picture. 100% is the game's own, 0% is plain colours.");
-                    Slider("##coloureffects", &nTint, 0, 100, "%d%%");
-                    if (nBlur != blur || nBloom != bloom || nTint != tint)
-                        afro::options::SetGameEffects(nBlur, nBloom, nTint);
-                }
-#endif
 #if GAME_AFRO
                 {
                     const int bloom = afro::options::Bloom(), dof = afro::options::DofStrength(), shake = afro::options::ShakeStrength();
@@ -2338,7 +2322,7 @@ namespace
                          "Emulates the console's video memory without render target copies. Can be faster or slower: compare FPS. Needs a restart."))
                 afro::options::SetRov(rov);
 #endif
-#if !(GAME_FNC || GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2 || GAME_DWG3 || GAME_QT || GAME_VBFA || GAME_BLADES || GAME_AFRO)
+#if !(GAME_FNC || GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2 || GAME_DWG3 || GAME_QT || GAME_VBFA || GAME_AFRO)
             // Fracture: always off (options.cpp - fighter flicker).
             bool adaptive = afro::options::AdaptiveWatch();
             if (RowCheck("Fast memory tracking", &adaptive, "Turn off if textures or models glitch."))
@@ -2407,7 +2391,7 @@ namespace
                 bool invert = afro::options::MouseInvertY();
                 if (RowCheck("Invert mouse Y", &invert, "Moving the mouse up looks down."))
                     afro::options::SetMouseInvertY(invert);
-#if GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2 || GAME_QT || GAME_VBFA || GAME_BLADES || GAME_AFRO
+#if GAME_DS || GAME_FR || GAME_JWSH || GAME_LP2 || GAME_QT || GAME_VBFA || GAME_AFRO
                 bool native = afro::options::MouseNative();
                 if (RowCheck("Native mouse look", &native,
                              "The mouse turns the camera directly by an angle (no stick dead zone, acceleration or "
@@ -2453,49 +2437,6 @@ namespace
         }
 #endif
 
-#if GAME_BLADES
-        // The launcher's Customise page has the colours' editor; these are its other rows.
-        void TabCustomise()
-        {
-            if (!BeginRows("customise"))
-                return;
-            static const char* kOutfits[] = { "As chosen in the game", "Base costume", "Winter costume", "Skyguard costume", "Dragon form", "Play as Zero", "Play as Michelle" };
-            static const char* kSwords[] = { "As the ones she carries", "Katanas", "Swords of Anger", "Swords of the Shining Star", "Swords of Emerald Light",
-                                             "Swords of Dragon Might", "Swords of Blood Ruby", "Swords of the Golem Age", "Swords of Swift Revenge", "Chaos Swords of the Vicar" };
-            int outfit = afro::options::Costume();
-            if (RowCombo("Outfit", &outfit, kOutfits, int(std::size(kOutfits)), "What she wears in the story, or who you play as. From the next checkpoint or level; Zero and Michelle from the next start of the game."))
-                afro::options::SetCostume(outfit);
-            int sword = afro::options::SwordLook();
-            if (RowCombo("Swords' look", &sword, kSwords, int(std::size(kSwords)), "How her swords look. What they can do stays that of the ones she carries. From the next checkpoint or level."))
-                afro::options::SetSwordLook(sword);
-            bool own = afro::options::OwnColours();
-            if (RowCheck("Use my colours", &own, "The colours and paint you made in the launcher (Customise). Takes effect at the next start."))
-                afro::options::SetOwnColours(own);
-            EndRows();
-        }
-
-        // Cheats (afro_data.cpp): they work at once, in the middle of a fight too.
-        void TabCheats()
-        {
-            if (!BeginRows("cheats"))
-                return;
-            static const struct { const char* label; const char* help; bool (*get)(); void (*set)(bool); } kRows[] = {
-                { "God mode", "Hits take no health off you. Falling out of the level still kills.", afro::options::GodMode, afro::options::SetGodMode },
-                { "One-hit kills", "Any hit of yours kills an enemy. Turn it off if a boss fight gets stuck.", afro::options::OneHitKills, afro::options::SetOneHitKills },
-                { "Infinite rage", "The rage for your magic stays full.", afro::options::InfiniteGauge, afro::options::SetInfiniteGauge },
-                { "Infinite ammo", "Your guns never run out.", afro::options::InfiniteAmmo, afro::options::SetInfiniteAmmo },
-                { "Infinite heal points", "You always have three heal points.", afro::options::InfiniteHeals, afro::options::SetInfiniteHeals },
-                { "Instant time rewind", "No wait before you can rewind time again.", afro::options::InstantRewind, afro::options::SetInstantRewind },
-            };
-            for (const auto& row : kRows)
-            {
-                bool on = row.get();
-                if (RowCheck(row.label, &on, row.help))
-                    row.set(on);
-            }
-            EndRows();
-        }
-#endif
 #if GAME_VBFA
         // Cheats (afro_cheats.cpp): they work at once, in the middle of a fight too.
         void TabCheats()
@@ -2648,18 +2589,12 @@ namespace
             struct Section { const char* name; const char* hint; std::function<void()> draw; const char* ink; };
             const Section sections[] = {
                 { "General", "Language, button prompts and saves.", [&] { TabGeneral(); }, "ink_general" },
-#if GAME_BLADES
-                { "Customise", "Her outfit, her swords and your own colours.", [&] { TabCustomise(); } },
-#endif
                 { "Display", "Window, resolution, field of view and V-Sync.", [&] { TabDisplay(); }, "ink_display" },
                 { "Graphics", "Anti-aliasing, scaling and the look of the picture.", [&] { TabGraphics(); }, "ink_graphics" },
                 { "Performance", "Frame rate and shader loading.", [&] { TabPerformance(); }, "ink_performance" },
                 { "Controls", "Controller, mouse and keyboard.", [&] { TabControls(); }, "ink_controls" },
 #if GAME_LP2
                 { "Cheats", "God mode, ammo, thermal energy and the Battle Gauge.", [&] { TabCheats(); } },
-#endif
-#if GAME_BLADES
-                { "Cheats", "God mode, one-hit kills, rage, ammo, heal points and time rewind.", [&] { TabCheats(); } },
 #endif
 #if GAME_VBFA
                 { "Cheats", "God mode, one-hit kills, rage, throwing weapons and gold.", [&] { TabCheats(); } },
@@ -3288,7 +3223,7 @@ namespace afro::renderer
             afro::renderer_host::WorldTextureSeen(phys, data, format, w, h, tiled, endian, pitch, mipPhys, mipData,
                                                  mipSize, baseSize);
         };
-        if (GAME_JWSH || GAME_LP2 || GAME_QT || GAME_VBFA || GAME_BLADES || GAME_AFRO)
+        if (GAME_JWSH || GAME_LP2 || GAME_QT || GAME_VBFA || GAME_AFRO)
             xe::gpu::afro_texture_replace = [](uint32_t format, uint32_t w, uint32_t h, bool tiled, uint32_t endian,
                                                uint32_t pitch, const uint8_t* data, uint32_t& scale,
                                                std::vector<uint8_t>* rgba) {
@@ -3463,7 +3398,7 @@ namespace afro::renderer
             // Afro Samurai sets its exposure from a 320x192 one-byte copy of the picture that it
             // reads on the CPU every frame. Without it everything is far too bright.
             // AFRO_READBACK_SMALL=0/1 overrides.
-            int small = GAME_BLADES;
+            int small = 0;
             if (const char* v = std::getenv("AFRO_READBACK_SMALL"))
                 small = std::atoi(v);
             xe::gpu::d3d12::afro_readback_small = small;

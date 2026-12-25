@@ -7,10 +7,6 @@
 //   \Device\Harddisk0\Partition1    -> game/hdd       (read/write)
 //   \Device\Harddisk0\Cache0        -> game/hdd/cache (read/write)
 #include "../game.h"
-#if GAME_BLADES
-#include "../afro_custom.h"
-#include "../afro_data.h"
-#endif
 #include "../game.h"
 #include "fs.h"
 #if GAME_VBFA
@@ -486,11 +482,6 @@ namespace
         if (!r.device->writable && disposition == OPEN)
             r.host = prompts::SubstituteTexture(r.host, s_hddDir);
 #endif
-#if GAME_BLADES
-        // The game's scripts and texts: a copy with neutral wording (afro_data.cpp).
-        if (r.device && !r.device->writable && disposition == OPEN)
-            r.host = data::Opened(r.host, s_hddDir / "afro_data");
-#endif
 
         std::error_code ec;
         bool exists = fs::exists(r.host, ec);
@@ -540,9 +531,6 @@ namespace
                 f->fp = std::fopen(r.host.string().c_str(), "rb");
             if (!f->fp)
                 return fail(STATUS_ACCESS_DENIED);
-#if GAME_BLADES
-            f->custom = !r.device->writable && custom::Opened(r.host, s_hddDir / "customise" / "game");
-#endif
         }
 
         if (!f->isDirectory)
@@ -628,7 +616,7 @@ namespace
 #endif
             // The logo and legal movies at startup: skip_intro presses A
             // through them (a missing movie is a "dirty disc" to the game).
-            if (ext == ".bik" || (GAME_VBFA && ext == ".usm") || (GAME_BLADES && ext == ".wmv"))
+            if (ext == ".bik" || (GAME_VBFA && ext == ".usm"))
             {
                 std::string file = r.host.filename().string();
                 for (auto& c : file)
@@ -638,8 +626,6 @@ namespace
                     file == "bethsofta2m_legaltext.bik")
 #elif GAME_VBFA
                 if (file == "sega.usm")   // all the startup logos are in this one
-#elif GAME_BLADES
-                if (file == "gaijin.wmv")   // the studio's logo; intro.wmv is the story's
 #elif GAME_AFRO
                 if (file.rfind("bng", 0) == 0)   // bng_eu.bik: both logos; two_headbands.bik is the story's
 #else
@@ -808,10 +794,6 @@ GUEST_IMPORT(NtReadFile)
 #endif
         if (got && f->position + got <= f->gameText.size())
             std::memcpy(HostPtr(buffer), f->gameText.data() + f->position, got);
-#if GAME_BLADES
-        if (f->custom && got)
-            custom::Read(f->position, HostPtr(buffer), got);
-#endif
         f->position += got;
         if (f->movie && got)
             s_movieReadMs = NowMs();
@@ -844,10 +826,6 @@ GUEST_IMPORT(NtReadFileScatter)
             size_t got = ReadToGuest(f->fp, page, want);
             if (got && f->position + total + got <= f->gameText.size())
                 std::memcpy(HostPtr(page), f->gameText.data() + f->position + total, got);
-#if GAME_BLADES
-            if (f->custom && got)
-                custom::Read(f->position + total, HostPtr(page), got);
-#endif
             music::GameRead(page, uint32_t(got), !f->music.empty());
             total += got;
             if (got < want)

@@ -1,4 +1,4 @@
-// The letters on the button pictures: the outlines of the serif font the F1 menu uses, read from
+// The letters on the button pictures: the outlines of the font the F1 menu uses, read from
 // the PC's own fonts (nothing of a font is in this repo). Without one, afro_prompt_icons.h
 // writes them with its own strokes.
 #pragma once
@@ -31,9 +31,10 @@ namespace afro::letters
     public:
         Font()
         {
-            for (const char* file : { "C:\\Windows\\Fonts\\BOOKOSB.TTF", "C:\\Windows\\Fonts\\georgiab.ttf", "C:\\Windows\\Fonts\\palab.ttf", "C:\\Windows\\Fonts\\timesbd.ttf",
-                                      "/usr/share/fonts/google-noto/NotoSerif-Bold.ttf", "/usr/share/fonts/noto/NotoSerif-Bold.ttf", "/usr/share/fonts/truetype/noto/NotoSerif-Bold.ttf",
-                                      "/usr/share/fonts/TTF/DejaVuSerif-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf" })
+            for (const char* file : { "C:\\Windows\\Fonts\\arialbd.ttf", "C:\\Windows\\Fonts\\segoeuib.ttf", "C:\\Windows\\Fonts\\verdanab.ttf",
+                                      "/usr/share/fonts/liberation-sans/LiberationSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+                                      "/usr/share/fonts/google-noto/NotoSans-Bold.ttf", "/usr/share/fonts/noto/NotoSans-Bold.ttf",
+                                      "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" })
                 if (Open(file))
                     return;
         }
@@ -130,8 +131,8 @@ namespace afro::letters
         for (auto& s : out)
             lo = std::min({ lo, s.x0, s.x1 }), hi = std::max({ hi, s.x0, s.x1 });
         // A long word is drawn a little narrower rather than much smaller.
-        float sy = high, sx = std::min(high, wide / std::max(hi - lo, 0.01f));
-        sy = std::min(sy, sx * 1.35f);
+        float sy = high, sx = std::min(high * 0.88f, wide / std::max(hi - lo, 0.01f));   // (the game's letters are narrow)
+        sy = std::min(sy, sx * 1.7f);
         for (auto& s : out)
         {
             s.x0 = cx + (s.x0 - (lo + hi) / 2) * sx, s.x1 = cx + (s.x1 - (lo + hi) / 2) * sx;

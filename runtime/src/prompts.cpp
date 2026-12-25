@@ -30,9 +30,9 @@
 #if GAME_QT
 #include "qt_pad_picture.h"
 #endif
-#if GAME_BLADES
-#include "afro_data.h"
+#if GAME_AFRO
 #include "afro_prompt_icons.h"
+#include "afro_words.h"
 #endif
 
 #include <algorithm>
@@ -697,10 +697,11 @@ namespace afro::prompts
     }
 #endif
 
-#if GAME_BLADES
+
+#if GAME_AFRO
     namespace
     {
-        // What a pad button is on the keyboard / mouse (MOVE..., LOOK: the sticks).
+        // What a pad button is on the keyboard / mouse .
         bool IconKey(const char* id, afro::prompt_art::Label& label)
         {
             using afro::prompt_art::Symbol;
@@ -714,161 +715,79 @@ namespace afro::prompts
             for (auto& p : kPad)
                 if (!std::strcmp(p.id, id))
                     return KeyboardLabel(p.sym, label);
-            // The left stick pushed one way, or two.
-            static const struct { const char* id; const char* a; const char* b; } kMove[] = {
-                { "MOVE_UP", "move_up", nullptr }, { "MOVE_DOWN", "move_down", nullptr }, { "MOVE_LEFT", "move_left", nullptr },
-                { "MOVE_RIGHT", "move_right", nullptr }, { "MOVE_SIDES", "move_left", "move_right" }, { "MOVE_UPDOWN", "move_up", "move_down" },
-            };
-            for (auto& m : kMove)
-                if (!std::strcmp(m.id, id))
-                {
-                    label.kind = afro::prompt_art::Label::Kind::Text;
-                    label.text = afro::prompt_art::ShortKeyName(FirstKey(m.a));
-                    if (m.b)
-                        label.text += afro::prompt_art::ShortKeyName(FirstKey(m.b));
-                    return !label.text.empty();
-                }
             return false;
         }
     }
 
-    // The pad on the controls screen.
-    bool PadPictureTexture(const uint8_t* data, uint32_t& scale, std::vector<uint8_t>* rgba)
+    Names NamesInUse()
     {
-        const uint32_t w = afro::icons::kPadPictureW, h = afro::icons::kPadPictureH;
-        uint64_t hash = 0xcbf29ce484222325ull;
-        for (size_t i = 0; i < size_t(w) * h / 2; i += 8)
+        switch (WantedArt())
         {
-            uint64_t v;
-            std::memcpy(&v, data + i, 8);
-            hash = (hash ^ v) * 0x100000001b3ull;
+        case Art::Xbox: return { "LS", "LS", "START" };
+        case Art::PlayStation: return { "L", "L3", "OPTIONS" };
+        default: break;
         }
-        if (hash != afro::icons::kPadPictureHash)
-            return false;
-        if (!rgba)
-        {
-            scale = 2;
-            return true;
-        }
-        // PlayStation: the disc's own picture of that pad, with its own layout (afro_data.cpp).
-        std::vector<uint8_t> lin(size_t(w) * h / 2), other;
-        const bool ps = WantedArt() == Art::PlayStation && afro::data::PackedTexture("controls_screen_ps3*", other, lin.size());
-        if (ps)
-            data = other.data();
-        for (uint32_t y = 0; y < h / 4; y++)
-            for (uint32_t x = 0; x < w / 4; x++)
-            {
-                const uint8_t* s = data + Tiled2D(x, y, w / 4, 3);
-                uint8_t* d = &lin[(size_t(y) * (w / 4) + x) * 8];
-                for (int i = 0; i < 8; i++)
-                    d[i] = s[i ^ 1];
-            }
-        std::vector<afro::prompt_art::Rgba> px(size_t(w) * h);
-        afro::prompt_art::DecodeDxt1(lin.data(), int(w), int(h), px.data());
-        const bool keyboard = WantedArt() == Art::Keyboard;
-        if (ps)
-            *rgba = std::move(afro::icons::Enlarge(px, int(w), int(h), int(scale), false).px);
-        else
-            *rgba = std::move(afro::icons::PadPicture(px, int(scale), keyboard ? afro::icons::Style::Keyboard : afro::icons::Style::Xbox, IconKey).px);
-        afro::Log("Prompts: controls screen picture%s", ps ? " - PlayStation pad" : keyboard ? " with the keys" : "");
-        return true;
+        // The keys, written out (a mouse button: "MOUSE 1").
+        auto key = [](const char* pad, const char* none) {
+            afro::prompt_art::Label l;
+            if (!IconKey(pad, l))
+                return std::string(none);
+            if (l.kind == afro::prompt_art::Label::Kind::Mouse)
+                return "MOUSE " + std::to_string(l.mouseButton + 1);
+            // The pictures' short names in full.
+            static const struct { const char *shown, *full; } kFull[] = {
+                { "ENT", "ENTER" }, { "SPC", "SPACE" }, { "SHFT", "SHIFT" }, { "BKSP", "BACKSPACE" }, { "DEL", "DELETE" }, { "INS", "INSERT" },
+                { "CAPS", "CAPS LOCK" }, { "PGUP", "PAGE UP" }, { "PGDN", "PAGE DOWN" }, { "ESCA", "ESC" }, { "<", "LEFT" }, { ">", "RIGHT" }, { "^", "UP" }, { "v", "DOWN" },
+            };
+            for (auto& f : kFull)
+                if (l.text == f.shown)
+                    return std::string(f.full);
+            return l.text;
+        };
+        return { key("MOVE", "LS"), key("LTHUMB", "L3"), key("START", "START") };
     }
-    bool PlayStationWanted() { return WantedArt() == Art::PlayStation; }
 
-    // Afro Samurai's button icons (afro_prompt_icons.h), at 2 to 4 times their size.
-    bool IconSheetTexture(uint32_t format, uint32_t w, uint32_t h, bool tiled, uint32_t endian,
-                          const uint8_t* data, uint32_t& scale, std::vector<uint8_t>* rgba)
+    // Afro Samurai's button pictures (afro_prompt_icons.h), at 2 to 4 times their size.
+    bool ButtonTexture(uint32_t format, uint32_t w, uint32_t h, bool tiled, uint32_t endian, uint32_t pitch,
+                       const uint8_t* data, uint32_t& scale, std::vector<uint8_t>* rgba)
     {
         static const bool s_off = std::getenv("AFRO_NO_HD_TEXTURES") != nullptr;
-        if (!s_off && data && tiled && endian == 1 && format == 18 && w == afro::icons::kPadPictureW && h == afro::icons::kPadPictureH)
-            return PadPictureTexture(data, scale, rgba);
-        const bool text = format == 2;   // k_8: a font page. Else k_8_8_8_8
-        if (s_off || !data || !tiled || (!text && endian != 2) || !afro::icons::SizeOfASheet(format, w, h))
+        if (s_off || format != 20 || !data || !((w == 64 && (h == 64 || h == 128)) || (w == 128 && h == 64)))
             return false;
-        const size_t bytes = size_t(w) * h * (text ? 1 : 4);
-        uint64_t hash = 0xcbf29ce484222325ull;
-        for (size_t i = 0; i < bytes; i += 8)
-        {
-            uint64_t v;
-            std::memcpy(&v, data + i, 8);
-            hash = (hash ^ v) * 0x100000001b3ull;
-        }
-        const afro::icons::Sheet* sheet = afro::icons::Find(format, w, h, hash);
+        std::vector<uint8_t> lin;
+        uint64_t hash;
+        if (!LinearBlocks(format, w, h, tiled, endian, pitch, data, lin, hash))
+            return false;
+        const afro::icons::Button* button = afro::icons::Find(w, h, hash);
         if (!rgba)
         {
-            // Whichever style is chosen now, so another can be chosen later. A font page's size
-            // always (nothing else has it): the page may not be loaded yet.
-            if (!sheet && !text)
+            // Whichever style is chosen now, so another can be chosen later.
+            if (!button)
                 return false;
             scale = uint32_t(std::clamp(afro::options::RunningResolutionScale(), 2, 4));
             return true;
         }
-        using afro::prompt_art::Rgba;
-        std::vector<Rgba> px(size_t(w) * h);
-        for (uint32_t y = 0; y < h; y++)
-            for (uint32_t x = 0; x < w; x++)
-            {
-                const uint8_t* s = data + Tiled2D(x, y, w, text ? 0 : 2);
-                px[size_t(y) * w + x] = text ? Rgba{ s[0], s[0], s[0], s[0] } : Rgba{ s[1], s[2], s[3], s[0] };
-            }
+        if (!button)   // something else at that address now
+        {
+            std::vector<afro::prompt_art::Rgba> px(size_t(w) * h);
+            afro::prompt_art::DecodeDxt5(lin.data(), int(w), int(h), px.data());
+            *rgba = std::move(afro::icons::Enlarge(px, int(w), int(h), int(scale)).px);
+            return true;
+        }
         const Art art = WantedArt();
         const auto style = art == Art::Xbox ? afro::icons::Style::Xbox : art == Art::PlayStation ? afro::icons::Style::PlayStation : afro::icons::Style::Keyboard;
-        afro::icons::Canvas out = sheet ? afro::icons::Redraw(*sheet, px, int(scale), style, IconKey)
-                                          : afro::icons::Enlarge(px, int(w), int(h), int(scale), false);
-        *rgba = std::move(out.px);
-        if (!text)   // the game's fetch swaps red and blue
-            for (size_t i = 0; i + 3 < rgba->size(); i += 4)
-                std::swap((*rgba)[i], (*rgba)[i + 2]);
+        *rgba = std::move(afro::icons::Draw(*button, style, int(scale), IconKey).px);
         static const char* kArt[] = { "Xbox", "PlayStation", "keyboard / mouse" };
-        if (sheet)
-            afro::Log("Prompts: %s - %s icons", sheet->name, kArt[int(art)]);
-        else
-            afro::Log("Prompts: a %ux%u font page that isn't known (%016llX)", w, h, (unsigned long long)hash);
+        afro::Log("Prompts: %s - %s", button->pad, kArt[int(art)]);
         return true;
-    }
-
-    // The symbols inside text get their colour from the game's scripts ("<color=#00CC00><B>" and
-    // the symbol): the Xbox buttons' colours. The colour of the wanted button goes in as a text
-    // is laid out.
-    void ColourTextSymbols(uint8_t* text)
-    {
-        static const char* kHead = "<color=#";
-        const Art art = WantedArt();
-        for (char* p = reinterpret_cast<char*>(text); (p = std::strstr(p, kHead)) != nullptr; p += 8)
-        {
-            const auto* u = reinterpret_cast<const uint8_t*>(p);
-            const size_t left = strnlen(p, 36);
-            const char* kTags[] = { "><B>", "><font=xbox360sym>", "><font=xbox360sym_big>" };
-            size_t at = 0;   // where the symbol is (U+F041...)
-            for (const char* tag : kTags)
-                if (left >= 14 + std::strlen(tag) + 3 && !std::memcmp(p + 14, tag, std::strlen(tag)))
-                    at = 14 + std::strlen(tag);
-            if (!at || u[at] != 0xEF || u[at + 1] != 0x81)
-                continue;
-            static const struct { uint8_t last; const char* colour[3]; } kButtons[] = {
-                { 0x81, { "00CC00", "7DB4F5", "ffe1b3" } },   // A, cross
-                { 0x82, { "CC0000", "F05A64", "ffe1b3" } },   // B, circle
-                { 0x98, { "0072BC", "E08CC8", "ffe1b3" } },   // X, square
-                { 0x99, { "F79933", "3CD2A0", "ffe1b3" } },   // Y, triangle
-            };
-            for (auto& b : kButtons)
-                if (b.last == u[at + 2] && std::memcmp(p + 8, b.colour[int(art)], 6))
-                {
-                    std::memcpy(p + 8, b.colour[int(art)], 6);
-                    static bool s_logged = false;
-                    if (!s_logged)
-                        afro::Log("Prompts: symbols in text take the wanted buttons' colours");
-                    s_logged = true;
-                }
-        }
     }
 #endif
 
     bool ReplaceTexture(uint32_t format, uint32_t w, uint32_t h, bool tiled, uint32_t endian, uint32_t pitch,
                         const uint8_t* data, uint32_t& scale, std::vector<uint8_t>* rgba)
     {
-#if GAME_BLADES
-        return IconSheetTexture(format, w, h, tiled, endian, data, scale, rgba);
+#if GAME_AFRO
+        return ButtonTexture(format, w, h, tiled, endian, pitch, data, scale, rgba);
 #endif
 #if GAME_QT
         return AfroReplaceTexture(format, w, h, tiled, endian, pitch, data, scale, rgba);
@@ -1181,7 +1100,7 @@ namespace afro::prompts
     }
 }
 
-#if GAME_LP2 || GAME_QT || GAME_VBFA || GAME_BLADES || GAME_AFRO
+#if GAME_LP2 || GAME_QT || GAME_VBFA || GAME_AFRO
 namespace afro::renderer { void RecheckTextures(); }
 namespace afro::prompts
 {
@@ -1667,74 +1586,3 @@ namespace afro::prompts
 
 // ---- Afro Samurai: the text layout ----
 // Reads the markup in a text (r5, UTF-8).
-#if GAME_BLADES
-namespace afro::prompts { void ColourTextSymbols(uint8_t* text); bool PlayStationWanted(); }
-
-// The scripts' get_utf8_char(code). For the code E7F0 it answers "1" when PlayStation buttons
-// are wanted, else "0" (afro_data.cpp has the scripts ask, as the controls screen opens);
-// for E7F1 to E7F6 whether a cheat is on.
-extern "C" void __imp__sub_8214D7E8(PPCContext& ctx, uint8_t* base);
-PPC_FUNC(sub_8214D7E8)
-{
-    if (ctx.r3.u32 == 0xE7F0)
-    {
-        ctx.r3.u64 = afro::prompts::PlayStationWanted() ? '1' : '0';
-        afro::Log("Prompts: the controls screen shows %s", ctx.r3.u32 == '1' ? "the PlayStation pad" : "the other pad");
-    }
-    else if (ctx.r3.u32 >= 0xE800 && ctx.r3.u32 <= 0xE8FF)   // the scripts' messages (AFRO_SCRIPT_LOG)
-    {
-        static thread_local std::string s_line;
-        if (const char c = char(ctx.r3.u32 & 255))
-            s_line += c;
-        else
-        {
-            afro::Log("Script says: %s", s_line.c_str());
-            s_line.clear();
-        }
-        ctx.r3.u64 = ' ';
-    }
-    else if (ctx.r3.u32 >= 0xE7FA && ctx.r3.u32 <= 0xE7FC)   // motion blur, bloom, colour effects: 0 to 20
-    {
-        static int s_was[3] = { -1, -1, -1 };
-        const int which = int(ctx.r3.u32 - 0xE7FA);
-        const int share = which == 0 ? afro::options::BlurStrength() : which == 1 ? afro::options::Bloom() : afro::options::ColourEffects();
-        if (share != s_was[which])
-            afro::Log("Picture: %s %d%%", which == 0 ? "motion blur" : which == 1 ? "bloom" : "colour effects", share);
-        s_was[which] = share;
-        ctx.r3.u64 = uint64_t('0' + (share + 2) / 5);
-    }
-    else if (ctx.r3.u32 == 0xE7F8 || ctx.r3.u32 == 0xE7F9)   // Customise: the outfit, the swords' look
-    {
-        static int s_was[2] = {};
-        const int which = int(ctx.r3.u32 - 0xE7F8), pick = which ? afro::options::SwordLook() : afro::data::Costume();
-        if (pick != s_was[which])
-            afro::Log("Customise: %s %d", which ? "swords' look" : "outfit", pick);
-        s_was[which] = pick;
-        ctx.r3.u64 = uint64_t('0' + pick);
-    }
-    else if (ctx.r3.u32 > 0xE7F0 && ctx.r3.u32 <= 0xE7F6)
-    {
-        static const struct { const char* name; bool (*on)(); } kCheats[] = {
-            { "god mode", afro::options::GodMode },        { "one-hit kills", afro::options::OneHitKills },
-            { "infinite rage", afro::options::InfiniteGauge }, { "infinite ammo", afro::options::InfiniteAmmo },
-            { "infinite heal points", afro::options::InfiniteHeals }, { "instant time rewind", afro::options::InstantRewind },
-        };
-        static bool s_was[6] = {};
-        const uint32_t i = ctx.r3.u32 - 0xE7F1;
-        const bool on = kCheats[i].on();
-        if (on != s_was[i])
-            afro::Log("Cheats: %s %s", kCheats[i].name, on ? "on" : "off");
-        s_was[i] = on;
-        ctx.r3.u64 = on ? '1' : '0';
-    }
-    __imp__sub_8214D7E8(ctx, base);
-}
-
-extern "C" void __imp__sub_8232C950(PPCContext& ctx, uint8_t* base);
-PPC_FUNC(sub_8232C950)
-{
-    if (ctx.r5.u32 >= 0x10000)
-        afro::prompts::ColourTextSymbols(base + ctx.r5.u32);
-    __imp__sub_8232C950(ctx, base);
-}
-#endif
