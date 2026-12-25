@@ -195,14 +195,7 @@ if(WIN32)
     set_target_properties(AfroLauncher PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/runtime)
     target_compile_definitions(AfroLauncher PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN)
     target_include_directories(AfroLauncher PRIVATE ${AFRO_VERSION_INCLUDE} ${CMAKE_SOURCE_DIR}/runtime/src)
-    # The launcher's banner (the project's own art, not the game's) goes next to it.
-    foreach(_banner launcher_banner.jpg launcher_banner.png)
-        if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/launcher/${_banner})
-            add_custom_command(TARGET AfroLauncher POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/launcher/${_banner}
-                        $<TARGET_FILE_DIR:AfroLauncher>/${_banner})
-        endif()
-    endforeach()
+    file(GLOB AFRO_MENU_ART CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/launcher/art/*.png)   # inside the exe (launcher.rc)
     target_link_libraries(AfroLauncher PRIVATE comctl32 comdlg32 shell32 winhttp advapi32 winmm ole32 windowscodecs uuid dxgi gdiplus)
     if(AFRO_HAVE_SDL)   # controllers in the launcher, as in the game
         target_link_libraries(AfroLauncher PRIVATE SDL2::SDL2-static)
@@ -211,10 +204,10 @@ if(WIN32)
     # Icon: launcher/game.ico, or your own launcher/launcher.ico (not in git) instead.
     if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/launcher/launcher.ico)
         set_source_files_properties(launcher/launcher.rc PROPERTIES COMPILE_DEFINITIONS AFRO_LAUNCHER_ICON
-                                    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/launcher/launcher.ico;${CMAKE_CURRENT_SOURCE_DIR}/launcher/versioninfo.rc")
+                                    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/launcher/launcher.ico;${CMAKE_CURRENT_SOURCE_DIR}/launcher/versioninfo.rc;${AFRO_MENU_ART}")
     else()
         set_source_files_properties(launcher/launcher.rc PROPERTIES
-                                    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/launcher/game.ico;${CMAKE_CURRENT_SOURCE_DIR}/launcher/versioninfo.rc")
+                                    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/launcher/game.ico;${CMAKE_CURRENT_SOURCE_DIR}/launcher/versioninfo.rc;${AFRO_MENU_ART}")
     endif()
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/launcher)
     target_compile_definitions(AfroLauncher PRIVATE AFRO_VI_LAUNCHER)

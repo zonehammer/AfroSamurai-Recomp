@@ -120,7 +120,7 @@ PPC_FUNC(sub_82733960)
 // sub_826FABA0 and the rest with sub_826FB728. The block is made anew for the next frame.
 namespace
 {
-    constexpr uint32_t kBloomGlow = 16, kDofLevel = 112;
+    constexpr uint32_t kBloomPicture = 12, kBloomGlow = 16, kDofLevel = 112;
 
     void ScaleEffects(uint8_t* base, uint32_t block)
     {
@@ -130,7 +130,11 @@ namespace
         if (!s_logged.exchange(true))
             afro::Log("Effects: bloom %.2f x %.2f, depth of field %.2f x %.2f", glow, bloom, level, dof);
         if (bloom != 1)
+        {
+            // The glow lights the whole picture too: what is taken from it goes to the picture itself.
             StoreF(base, block + kBloomGlow, glow * bloom);
+            StoreF(base, block + kBloomPicture, LoadF(base, block + kBloomPicture) + glow * (1 - bloom) * 0.8f);
+        }
         if (dof != 1)
             StoreF(base, block + kDofLevel, level * dof);
     }

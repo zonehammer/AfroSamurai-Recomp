@@ -22,6 +22,7 @@
 #include "textentry.h"
 #include "music.h"
 #include <map>
+#include <set>
 #include <ctime>
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
@@ -29,6 +30,7 @@
 #define STBI_ONLY_JPEG
 #define STBI_NO_STDIO
 #include "stb_image.h"
+#include "../menu_art.h"
 #define STB_IMAGE_WRITE_STATIC
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
@@ -410,57 +412,56 @@ namespace
     ImFont* s_fontBold = nullptr;
     ImFont* s_fontTitle = nullptr;   // names, in carved capitals as the game's title
     ImFont* s_fontTitleSmall = nullptr;   // the same for small sizes: shrunk that far, the large one loses its thin strokes
+    // The game's menus are in a heavy narrow Helvetica: Arial Bold, narrowed (NarrowFonts) into
+    // what Arial Narrow is, as not every Windows has that one.
     void LoadOverlayFonts(ImGuiIO& io)
     {
-        static const char* kRegular[] = {
-            "C:\\Windows\\Fonts\\BOOKOS.TTF", "C:\\Windows\\Fonts\\georgia.ttf", "C:\\Windows\\Fonts\\segoeui.ttf", "C:\\Windows\\Fonts\\arial.ttf", "C:\\Windows\\Fonts\\tahoma.ttf",
-            "/usr/share/fonts/google-noto/NotoSans-Regular.ttf", "/usr/share/fonts/noto/NotoSans-Regular.ttf",
-            "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
-            "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        };
-        static const char* kBold[] = {
-            "C:\\Windows\\Fonts\\BOOKOSB.TTF", "C:\\Windows\\Fonts\\georgiab.ttf", "C:\\Windows\\Fonts\\segoeuib.ttf", "C:\\Windows\\Fonts\\arialbd.ttf", "C:\\Windows\\Fonts\\tahomabd.ttf",
+        static const char* kFiles[] = {
+            "C:\\Windows\\Fonts\\arialbd.ttf", "C:\\Windows\\Fonts\\segoeuib.ttf", "C:\\Windows\\Fonts\\tahomabd.ttf",
+            "/usr/share/fonts/liberation-sans/LiberationSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+            "/usr/share/fonts/liberation/LiberationSans-Bold.ttf",
             "/usr/share/fonts/google-noto/NotoSans-Bold.ttf", "/usr/share/fonts/noto/NotoSans-Bold.ttf",
             "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf", "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans-Bold.ttf",
             "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         };
         static const ImWchar kRanges[] = { 0x0020, 0x00FF, 0x2013, 0x2026, 0x2190, 0x2193, 0 };
-        static const ImWchar kNoFigures[] = { 0x0020, 0x002F, 0x003A, 0x00FF, 0x2013, 0x2026, 0x2190, 0x2193, 0 }, kFigures[] = { 0x0030, 0x0039, 0 };
-        auto load = [&](const char* const* list, size_t n, float detail = 1) -> ImFont* {
-            for (size_t i = 0; i < n; i++)
-                if (std::filesystem::exists(list[i]))
+        auto load = [&](float detail) -> ImFont* {
+            for (const char* file : kFiles)
+                if (std::filesystem::exists(file))
                 {
                     ImFontConfig cfg;
                     cfg.OversampleH = 2;
                     cfg.OversampleV = 1;
-                    // The game's letters are a wide Bookman; Georgia is the nearest every Windows has. Georgia's
-                    // own figures hang below the line: Palatino's stand on it.
-                    const char* figures = std::strstr(list[i], "georgiab") ? "C:\\Windows\\Fonts\\palab.ttf" : "C:\\Windows\\Fonts\\pala.ttf";
-                    const bool swap = std::strstr(list[i], "georgia") && std::filesystem::exists(figures);
-                    if (ImFont* f = io.Fonts->AddFontFromFileTTF(list[i], kOverlayFontPx * detail, &cfg, swap ? kNoFigures : kRanges))
+                    if (ImFont* f = io.Fonts->AddFontFromFileTTF(file, kOverlayFontPx * detail, &cfg, kRanges))
                     {
-                        if (swap)
-                        {
-                            ImFontConfig more = cfg;
-                            more.MergeMode = true;
-                            io.Fonts->AddFontFromFileTTF(figures, kOverlayFontPx * detail, &more, kFigures);
-                        }
                         f->Scale = 1.0f / detail;   // the same size, sharper when drawn large
                         return f;
                     }
                 }
             return nullptr;
         };
-        s_fontRegular = load(kRegular, sizeof(kRegular) / sizeof(kRegular[0]));
-        s_fontBold = load(kBold, sizeof(kBold) / sizeof(kBold[0]));
-        if (!s_fontBold)
-            s_fontBold = s_fontRegular;
-        static const char* kTitle[] = { "C:\\Windows\\Fonts\\BOOKOS.TTF", "C:\\Windows\\Fonts\\georgia.ttf", "C:\\Windows\\Fonts\\segoeui.ttf" };
-        s_fontTitle = load(kTitle, 3, 2);
-        s_fontTitleSmall = load(kTitle, 3, 0.6f);
+        s_fontRegular = s_fontBold = load(1);
+        s_fontTitle = load(2);
+        s_fontTitleSmall = load(0.6f);
         if (!s_fontTitle)
             s_fontTitle = s_fontBold;
         afro::renderer_host::Log(s_fontRegular ? "Overlay: UI font loaded" : "Overlay: no UI font found - Xenia's bitmap font");
+    }
+    // Once the fonts are drawn: their letters narrower, the same pictures.
+    void NarrowFonts()
+    {
+        static bool done = false;
+        if (done || !s_fontRegular || s_fontRegular->Glyphs.empty())
+            return;
+        done = true;
+        std::set<ImFont*> fonts{ s_fontRegular, s_fontBold, s_fontTitle, s_fontTitleSmall };
+        for (ImFont* f : fonts)
+            if (f)
+            {
+                for (ImFontGlyph& g : f->Glyphs)
+                    g.X0 *= 0.82f, g.X1 *= 0.82f, g.AdvanceX *= 0.82f;
+                f->BuildLookupTable();
+            }
     }
     std::atomic<bool> s_overlayOpen{ false };
     std::atomic<float> s_quitHold{ -1.0f };   // pause menu quit hint (SetQuitHold)
@@ -495,6 +496,22 @@ namespace
         return raw;
     }
 
+    // One of the menu's own pictures (menu_art.h), kept once used (UI thread only).
+    std::map<std::string, std::unique_ptr<xe::ui::ImmediateTexture>> s_art;
+    ImTextureID ArtPicture(const char* name)
+    {
+        auto [it, fresh] = s_art.try_emplace(name);
+        const afro::menu_art::File* file = fresh && s_immediateDrawer ? afro::menu_art::Find(name) : nullptr;
+        int w = 0, h = 0, n = 0;
+        if (file)
+            if (stbi_uc* rgba = stbi_load_from_memory(file->data, int(file->size), &w, &h, &n, 4))
+            {
+                it->second = s_immediateDrawer->CreateTexture(uint32_t(w), uint32_t(h), xe::ui::ImmediateTextureFilter::kLinear, false, rgba);
+                stbi_image_free(rgba);
+            }
+        return reinterpret_cast<ImTextureID>(it->second.get());
+    }
+
     // A button picture for the menu's bottom line, drawn once for each size (UI thread only).
     std::map<std::pair<std::string, int>, std::pair<std::unique_ptr<xe::ui::ImmediateTexture>, float>> s_buttons;
     xe::ui::ImmediateTexture* ButtonPicture(const char* name, int high, float& wide)
@@ -508,6 +525,11 @@ namespace
         wide = made.second;
         return made.first.get();
     }
+
+    // The splash: the project's picture over the window while the game starts behind it.
+    constexpr double kSplashShown = 4.0, kSplashFade = 0.8;
+    bool s_splash = false;
+    std::chrono::steady_clock::time_point s_splashStart{};   // its first picture on the screen
 
     bool PopupPending()
     {
@@ -557,6 +579,7 @@ namespace
             // Text the size Xenia's 10 px font had at this scale (a touch larger
             // for the UI font's shorter letters).
             io.FontGlobalScale = s_fontRegular ? scale * 11.0f / kOverlayFontPx : scale;
+            NarrowFonts();
             if (s_fontRegular)
                 io.FontDefault = s_fontRegular;
 
@@ -566,15 +589,18 @@ namespace
                 ImGui::SetNextWindowPos(ImVec2(8 * scale, 8 * scale));
                 ImGui::SetNextWindowBgAlpha(0.45f);
                 ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.05f, 0.05f, 0.06f, 0.45f));
-                ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.50f, 0.16f, 0.09f, 0.9f));
+                ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.59f, 0.03f, 0.04f, 0.9f));
                 ImGui::Begin("##fps", nullptr,
                              ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                                  ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing |
                                  ImGuiWindowFlags_NoNav);
-                ImGui::TextColored(ImVec4(0.87f, 0.83f, 0.67f, 1.0f), "%.0f FPS", fps_);
+                ImGui::TextColored(ImVec4(0.90f, 0.89f, 0.87f, 1.0f), "%.0f FPS", fps_);
                 ImGui::End();
                 ImGui::PopStyleColor(2);
             }
+
+            if (s_splash)
+                DrawSplash(io);
 
             DrawPopup(io, scale);
 
@@ -599,12 +625,39 @@ namespace
                 DrawPhoto(io, scale);
             }
 
-            if (!afro::textentry::Active() && !s_overlayOpen && !afro::options::ShowFps() && !PopupPending() && s_quitHold < 0 &&
+            if (!afro::textentry::Active() && !s_overlayOpen && !afro::options::ShowFps() && !s_splash && !PopupPending() && s_quitHold < 0 &&
                 !afro::photo::Active() && afro::photo::Toast().empty())
                 Close();
         }
 
     private:
+        static void DrawSplash(ImGuiIO& io)
+        {
+            const auto now = std::chrono::steady_clock::now();
+            if (s_splashStart == std::chrono::steady_clock::time_point{})
+            {
+                s_splashStart = now;
+                afro::renderer_host::Log("Splash: on screen");
+            }
+            const double t = std::chrono::duration<double>(now - s_splashStart).count();
+            const ImTextureID picture = ArtPicture("splash");
+            if (t >= kSplashShown + kSplashFade || !picture)
+            {
+                s_splash = false;
+                s_art.erase("splash");
+                afro::renderer_host::Log("Splash: gone");
+                return;
+            }
+            // The whole window, black where its shape differs from the picture's (16:9).
+            const float a = float(std::clamp(1.0 - (t - kSplashShown) / kSplashFade, 0.0, 1.0));
+            const ImVec2 d = io.DisplaySize;
+            const float w = std::min(d.x, d.y * 1672 / 941), h = w * 941 / 1672;
+            const ImU32 col = IM_COL32(255, 255, 255, int(a * 255));
+            ImDrawList* dl = ImGui::GetForegroundDrawList();
+            dl->AddRectFilled(ImVec2(0, 0), d, IM_COL32(0, 0, 0, int(a * 255)));
+            dl->AddImage(picture, ImVec2((d.x - w) * 0.5f, (d.y - h) * 0.5f), ImVec2((d.x + w) * 0.5f, (d.y + h) * 0.5f), ImVec2(0, 0), ImVec2(1, 1), col);
+        }
+
         // Controller navigation for the F1 menu: every connected controller drives it
         // (d-pad or left stick move; left / right change the lit option, as in the
         // game's menus; right or A goes from the ring to the options, B back to the
@@ -1122,17 +1175,17 @@ namespace
             st.ItemInnerSpacing = ImVec2(6, 4);
             st.WindowTitleAlign = ImVec2(0.5f, 0.5f);
             ImVec4* c = st.Colors;
-            // Dark glass, pale gold and dark red (as launcher/theme.h).
+            // Ink, paper and blood red (as launcher/theme.h).
             auto rgb = [](int r, int g, int b, float a = 1.0f) { return ImVec4(r / 255.0f, g / 255.0f, b / 255.0f, a); };
-            const ImVec4 bg = rgb(14, 13, 14, 0.97f), panel = rgb(40, 34, 30), panelHi = rgb(92, 34, 24),
-                         accent = rgb(176, 124, 62), accentHi = rgb(240, 200, 130), text = rgb(238, 222, 192),
-                         dim = rgb(186, 170, 142), deep = rgb(70, 24, 18);
+            const ImVec4 bg = rgb(20, 18, 18, 0.97f), panel = rgb(44, 41, 41), panelHi = rgb(120, 9, 10),
+                         accent = rgb(150, 8, 10), accentHi = rgb(226, 34, 28), text = rgb(222, 220, 216),
+                         dim = rgb(166, 163, 160), deep = rgb(96, 6, 8);
             c[ImGuiCol_Text] = text;
             c[ImGuiCol_TextDisabled] = dim;
             c[ImGuiCol_WindowBg] = bg;
             c[ImGuiCol_ChildBg] = ImVec4(0, 0, 0, 0);
-            c[ImGuiCol_PopupBg] = rgb(14, 13, 14, 0.98f);
-            c[ImGuiCol_Border] = rgb(168, 134, 88, 0.5f);
+            c[ImGuiCol_PopupBg] = rgb(20, 18, 18, 0.98f);
+            c[ImGuiCol_Border] = rgb(96, 92, 90, 0.6f);
             c[ImGuiCol_FrameBg] = panel;
             c[ImGuiCol_FrameBgHovered] = panelHi;
             c[ImGuiCol_FrameBgActive] = panelHi;
@@ -1145,10 +1198,10 @@ namespace
             c[ImGuiCol_Button] = panel;
             c[ImGuiCol_ButtonHovered] = panelHi;
             c[ImGuiCol_ButtonActive] = deep;
-            c[ImGuiCol_Header] = panel;
+            c[ImGuiCol_Header] = deep;
             c[ImGuiCol_HeaderHovered] = panelHi;
             c[ImGuiCol_HeaderActive] = deep;
-            c[ImGuiCol_Separator] = rgb(120, 98, 68);
+            c[ImGuiCol_Separator] = rgb(96, 92, 90);
             c[ImGuiCol_Tab] = ImVec4(0, 0, 0, 0);
             c[ImGuiCol_TabHovered] = panelHi;
             c[ImGuiCol_TabActive] = deep;
@@ -1165,12 +1218,13 @@ namespace
         }
 
         // ---- Drawing in the style of the game's own menus ----
-        // Dark glass with fine gold lines from side to side; the title in large pale-gold
-        // letters over them; choices in pale gold, the chosen one white on a dark red strip
-        // between two gold lines, with the game's gold spear beside it.
-        static constexpr ImU32 kBlack = IM_COL32(8, 7, 7, 255), kSilver = IM_COL32(198, 180, 148, 255), kBone = IM_COL32(238, 222, 192, 255),
-                               kWhite = IM_COL32(255, 255, 255, 255), kIce = IM_COL32(240, 200, 130, 255), kGold = IM_COL32(200, 156, 92, 255),
-                               kTitleGold = IM_COL32(244, 218, 164, 255), kGlow = IM_COL32(74, 22, 14, 255), kFire = IM_COL32(222, 96, 36, 255);
+        // Grey paper with a dark slanted strip and blood-red strokes, white brush lettering down
+        // the strip; heavy narrow letters, the chosen section in red; the options in a torn dark
+        // box; sliders painted with a brush. The pictures: tools/make_menu_art.py.
+        static constexpr ImU32 kBlack = IM_COL32(6, 5, 5, 255), kSilver = IM_COL32(158, 156, 154, 255), kBone = IM_COL32(206, 204, 200, 255),
+                               kWhite = IM_COL32(255, 255, 255, 255), kIce = IM_COL32(236, 40, 32, 255), kOff = IM_COL32(112, 109, 108, 255),
+                               kBlood = IM_COL32(150, 8, 10, 255), kRed = IM_COL32(214, 24, 20, 255), kTrack = IM_COL32(66, 62, 61, 255),
+                               kHelpInk = IM_COL32(232, 148, 60, 255);
         static ImU32 Fade(ImU32 c, float a)
         {
             return (c & ~IM_COL32_A_MASK) | (ImU32(((c >> IM_COL32_A_SHIFT) & 0xFF) * std::clamp(a, 0.0f, 1.0f)) << IM_COL32_A_SHIFT);
@@ -1179,118 +1233,27 @@ namespace
         static void Across(ImDrawList* dl, ImVec2 lo, ImVec2 hi, ImU32 c0, ImU32 c1) { dl->AddRectFilledMultiColor(lo, hi, c0, c1, c1, c0); }
         static void Down(ImDrawList* dl, ImVec2 lo, ImVec2 hi, ImU32 c0, ImU32 c1) { dl->AddRectFilledMultiColor(lo, hi, c0, c0, c1, c1); }
         static float Line(float em) { return std::max(1.0f, std::floor(em / 16.0f)); }
-        // Behind the chosen item: a dark red strip that dies away at its left, a gold line above
-        // and below it.
-        static void Lit(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float a = 1.0f)
+        // One of the pictures over a space; the white ones take a colour.
+        static void Art(ImDrawList* dl, const char* name, ImVec2 lo, ImVec2 hi, ImU32 col = IM_COL32_WHITE)
         {
-            const float u = std::max(1.0f, std::floor((hi.y - lo.y) / 26.0f)), in = lo.x + (hi.x - lo.x) * 0.45f;
-            auto band = [&](float y0, float y1, ImU32 c) {
-                Across(dl, ImVec2(lo.x, y0), ImVec2(in, y1), Fade(c, 0), c);
-                dl->AddRectFilled(ImVec2(in, y0), ImVec2(hi.x, y1), c);
-            };
-            band(std::floor(lo.y), std::floor(hi.y), Fade(kGlow, 0.82f * a));
-            band(std::floor(lo.y), std::floor(lo.y) + u, Fade(kGold, 0.95f * a));
-            band(std::floor(hi.y) - u, std::floor(hi.y), Fade(kGold, 0.95f * a));
+            if (ImTextureID picture = ArtPicture(name))
+                dl->AddImage(picture, lo, hi, ImVec2(0, 0), ImVec2(1, 1), col);
+            else
+                dl->AddRectFilled(lo, hi, Fade(col, 0.6f));
         }
-        // The game's gold spear, its point in direction dir: a long point, a short tail and two
-        // curved afro round a ring. r: half its height.
-        static void Spear(ImDrawList* dl, ImVec2 c, float r, float dir, float alpha = 1.0f)
+        // Behind the chosen item: one stroke of a brush full of blood.
+        static void Lit(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float a = 1.0f) { Art(dl, "stroke", lo, hi, Fade(kBlood, a)); }
+        // Beside the chosen section: a dab of it.
+        static void Dab(ImDrawList* dl, ImVec2 c, float r) { Art(dl, "stroke", ImVec2(c.x - r * 1.5f, c.y - r * 0.62f), ImVec2(c.x + r * 1.5f, c.y + r * 0.62f), kRed); }
+        // The torn dark box the options are on, a little larger than its inside.
+        static void Panel(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float em, int alpha = 255)
         {
-            auto at = [&](float x, float y) { return ImVec2(c.x + dir * x * r, c.y + y * r); };
-            const ImU32 dark = Fade(IM_COL32(40, 18, 8, 255), alpha), mid = Fade(IM_COL32(196, 138, 66, 255), alpha), light = Fade(IM_COL32(250, 220, 150, 255), alpha);
-            for (int pass = 0; pass < 3; pass++)
-            {
-                const ImU32 col = pass == 0 ? dark : pass == 1 ? mid : light;
-                const float fat = pass == 0 ? 0.34f : pass == 1 ? 0.24f : 0.10f, out = pass == 0 ? 0.12f : pass == 2 ? -0.25f : 0.0f;
-                dl->AddTriangleFilled(at(0.1f, -fat), at(4.6f + out * 2, 0), at(0.1f, fat), col);
-                dl->AddTriangleFilled(at(-0.1f, -fat), at(-2.0f - out, 0), at(-0.1f, fat), col);
-            }
-            for (float up : { -1.0f, 1.0f })
-                Blade(dl, at(-1.05f, up * 0.55f), at(-0.65f, up * 1.05f), at(0.45f, up * 1.35f), at(0.95f, up * 0.42f), r * 0.42f, dark, mid);
-            dl->AddCircleFilled(at(0, 0), r * 0.52f, dark, 24);
-            dl->AddCircle(at(0, 0), r * 0.44f, light, 24, std::max(1.0f, r * 0.16f));
-            dl->AddCircleFilled(at(0, 0), r * 0.16f, mid, 16);
+            Art(dl, "box", ImVec2(lo.x - em * 0.7f, lo.y - em * 0.7f), ImVec2(hi.x + em * 0.7f, hi.y + em * 0.7f), IM_COL32(255, 255, 255, alpha));
         }
-        // A small gold diamond, at the ends of lines and bars.
-        static void Knot(ImDrawList* dl, ImVec2 c, float r, ImU32 col)
+        // A button: a stroke of ink, of blood when chosen.
+        static void Key(ImDrawList* dl, ImVec2 lo, ImVec2 hi, bool hot, bool onRow = false)
         {
-            dl->AddQuadFilled(ImVec2(c.x - r, c.y), ImVec2(c.x, c.y - r), ImVec2(c.x + r, c.y), ImVec2(c.x, c.y + r), kBlack);
-            const float s = r * 0.68f;
-            dl->AddQuadFilled(ImVec2(c.x - s, c.y), ImVec2(c.x, c.y - s), ImVec2(c.x + s, c.y), ImVec2(c.x, c.y + s), col);
-        }
-        // A curved blade: thick in its middle, a point at each end.
-        static void Blade(ImDrawList* dl, ImVec2 a, ImVec2 b, ImVec2 c, ImVec2 d, float width, ImU32 dark, ImU32 light)
-        {
-            constexpr int n = 18;
-            for (int pass = 0; pass < 2; pass++)
-            {
-                const float w = pass ? width * 0.55f : width;
-                ImVec2 l0, r0;
-                for (int i = 0; i <= n; i++)
-                {
-                    const float t = float(i) / n, q = 1 - t;
-                    const ImVec2 p(q * q * q * a.x + 3 * q * q * t * b.x + 3 * q * t * t * c.x + t * t * t * d.x,
-                                   q * q * q * a.y + 3 * q * q * t * b.y + 3 * q * t * t * c.y + t * t * t * d.y);
-                    const float dx = 3 * q * q * (b.x - a.x) + 6 * q * t * (c.x - b.x) + 3 * t * t * (d.x - c.x),
-                                dy = 3 * q * q * (b.y - a.y) + 6 * q * t * (c.y - b.y) + 3 * t * t * (d.y - c.y);
-                    const float len = std::max(0.001f, std::sqrt(dx * dx + dy * dy)), half = w * 0.5f * std::sin(3.14159f * std::pow(t, 0.7f));
-                    const ImVec2 l(p.x - dy / len * half, p.y + dx / len * half), r(p.x + dy / len * half, p.y - dx / len * half);
-                    if (i)
-                        dl->AddQuadFilled(l0, l, r, r0, pass ? light : dark);
-                    l0 = l, r0 = r;
-                }
-            }
-        }
-        // The head of a page: darker glass, a fine gold line under it. Returns where the middle
-        // of a title goes.
-        static float Band(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float em)
-        {
-            const float u = Line(em);
-            Down(dl, lo, hi, IM_COL32(0, 0, 0, 120), IM_COL32(20, 14, 12, 90));
-            dl->AddRectFilled(ImVec2(lo.x, hi.y - u), hi, Fade(kGold, 0.60f));
-            return (lo.y + hi.y) * 0.5f;
-        }
-        // Either side of a title: the spear, pointing away from it.
-        static void Plate(ImDrawList* dl, float x, float y, float halfW, float half, float em)
-        {
-            (void)em;
-            for (float side : { -1.0f, 1.0f })
-                Spear(dl, ImVec2(x + side * halfW, y), half * 0.62f, side);
-        }
-        // Two thin lines, dark outside and gold inside, with a diamond at each corner.
-        static void Frame(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float em, float knot)
-        {
-            const float u = Line(em);
-            dl->AddRect(lo, hi, IM_COL32(0, 0, 0, 200), 0, 0, u * 3);
-            dl->AddRect(lo, hi, Fade(kGold, 0.60f), 0, 0, u);
-            if (knot > 0)
-                for (int i = 0; i < 4; i++)
-                    Knot(dl, ImVec2(i & 1 ? hi.x : lo.x, i & 2 ? hi.y : lo.y), knot * 0.45f, kGold);
-        }
-        // The dark, see-through panel the options are on.
-        static void Panel(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float em, int alpha = 150)
-        {
-            const float mid = (lo.y + hi.y) * 0.5f;
-            Down(dl, lo, ImVec2(hi.x, mid), IM_COL32(6, 5, 6, alpha), IM_COL32(18, 14, 14, alpha));
-            Down(dl, ImVec2(lo.x, mid), hi, IM_COL32(18, 14, 14, alpha), IM_COL32(6, 5, 6, alpha));
-            Frame(dl, lo, hi, em, em * 0.62f);
-        }
-        // The foot, for the prompts: a fine gold line over it.
-        static void Foot(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float em)
-        {
-            const float u = Line(em);
-            dl->AddRectFilled(lo, hi, IM_COL32(6, 5, 6, 130));
-            dl->AddRectFilled(lo, ImVec2(hi.x, lo.y + u), Fade(kGold, 0.60f));
-        }
-        // A button: dark red in a gold edge, brighter when chosen.
-        static void Key(ImDrawList* dl, ImVec2 lo, ImVec2 hi, bool hot)
-        {
-            const float u = std::max(1.0f, std::floor((hi.y - lo.y) / 24.0f)), mid = (lo.y + hi.y) * 0.5f;
-            dl->AddRectFilled(ImVec2(lo.x + u, lo.y + u * 2), ImVec2(hi.x + u * 2, hi.y + u * 2), IM_COL32(0, 0, 0, 130));
-            const ImU32 edge = hot ? IM_COL32(112, 34, 20, 255) : IM_COL32(34, 14, 11, 255), core = hot ? IM_COL32(158, 58, 32, 255) : IM_COL32(62, 24, 17, 255);
-            Down(dl, lo, ImVec2(hi.x, mid), edge, core);
-            Down(dl, ImVec2(lo.x, mid), hi, core, edge);
-            dl->AddRect(lo, hi, hot ? kTitleGold : kGold, 0, 0, u);
+            Art(dl, "stroke", lo, hi, onRow ? (hot ? IM_COL32(12, 4, 4, 255) : IM_COL32(86, 82, 80, 255)) : hot ? kBlood : IM_COL32(10, 9, 9, 255));
         }
         static ImFont* TitleFont(float size)
         {
@@ -1320,11 +1283,9 @@ namespace
             }
             return x - at.x;
         }
-        // Names as the game's own menus have them: wide serif letters over a dark edge; titles
-        // and lists of choices in capitals (Carved), options as written (Lettered). at.y is the
+        // Names as the game's own menus have them, over a dark edge. at.y is the
         // middle of the capitals. Returns the width; with no draw list it only measures. room:
         // the most it may take (smaller letters if it would take more).
-        static float Carved(ImDrawList* dl, float size, ImVec2 at, ImU32 col, const char* text, float room = 0) { return Letters(dl, size, at, col, text, room, true); }
         static float Lettered(ImDrawList* dl, float size, ImVec2 at, ImU32 col, const char* text, float room = 0) { return Letters(dl, size, at, col, text, room, false); }
         static float Letters(ImDrawList* dl, float size, ImVec2 at, ImU32 col, const char* text, float room, bool capitals)
         {
@@ -1334,7 +1295,7 @@ namespace
             ImFont* font = TitleFont(size);
             const std::string caps = capitals ? Upper(text) : std::string(text);
             const float gap = capitals ? size * 0.02f : 0.0f, up = font->Ascent / font->FontSize;
-            at.y -= (up - 0.31f) * size;
+            at.y -= (up - 0.36f) * size;
             auto draw = [&](float x, float y, ImU32 c) {
                 const float from = x;
                 for (size_t i = 0; i < caps.size();)
@@ -1404,11 +1365,10 @@ namespace
             if (s_rowLit && help)
                 s_hint = help;
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            float split = lo.x + s_rowWidth * 0.47f;
+            float split = lo.x + s_rowWidth * 0.43f;
             if (s_rowLit)
-                Lit(dl, ImVec2(lo.x, lo.y + h * 0.05f), ImVec2(hi.x, hi.y - h * 0.05f));
-            const float size = em * 1.04f, room = split - lo.x - em * 0.4f, w = std::min(Lettered(nullptr, size, lo, 0, label), room);
-            Lettered(dl, size, ImVec2(split - w, (lo.y + hi.y) * 0.5f), s_rowLit ? kWhite : kBone, label, room);
+                Lit(dl, lo, hi);
+            Lettered(dl, em * 1.08f, ImVec2(lo.x + em * 1.1f, (lo.y + hi.y) * 0.5f), s_rowLit ? kWhite : kSilver, label, split - lo.x - em * 1.3f);
             s_valueX = split + em * 0.35f;
             s_valueW = hi.x - s_valueX - em * 0.2f;
             ImGui::SetCursorScreenPos(ImVec2(s_valueX, lo.y + (h - ImGui::GetFrameHeight()) * 0.5f));
@@ -1463,13 +1423,12 @@ namespace
             const float room = s_valueW - arrow * 2;
             ImDrawList* dl = ImGui::GetWindowDrawList();
             const ImVec2 lo(s_valueX + arrow, y - em * 0.4f);
-            const float w = Lettered(dl, em * 1.0f, ImVec2(lo.x, y + em * 0.53f), s_rowLit ? kWhite : kBone, text, room);
-            (void)dimmed;
+            const float w = Lettered(dl, em * 1.08f, ImVec2(lo.x, y + em * 0.53f), s_rowLit ? kWhite : dimmed ? kOff : kBone, text, room);
             // The arrows, on the lit row. On and Off have one, on the side the value can move to.
             if (s_rowLit && lamp != 0)
-                Chevron(dl, ImVec2(s_valueX + arrow * 0.5f, y + em * 0.55f), em * 0.30f, -1, kIce);
+                Chevron(dl, ImVec2(s_valueX + arrow * 0.5f, y + em * 0.55f), em * 0.30f, -1, kWhite);
             if (s_rowLit && lamp != 1)
-                Chevron(dl, ImVec2(lamp >= 0 ? lo.x + w + arrow * 0.5f : s_valueX + s_valueW - arrow * 0.5f - em * 0.5f, y + em * 0.55f), em * 0.30f, 1, kIce);
+                Chevron(dl, ImVec2(lamp >= 0 ? lo.x + w + arrow * 0.5f : s_valueX + s_valueW - arrow * 0.5f - em * 0.5f, y + em * 0.55f), em * 0.30f, 1, kWhite);
         }
 
         static bool RowCheck(const char* label, bool* v, const char* help = nullptr)
@@ -1538,8 +1497,7 @@ namespace
             return changed;
         }
 
-        // A bar: gold up to the value in a thin gold case, a diamond at either end, and the number
-        // at its right.
+        // A stroke of dry ink, red as far as the value, and the number at its right.
         static bool Slider(const char* id, int* v, int lo, int hi, const char* format = "%d")
         {
             float em = ImGui::GetFontSize(), side = em * 0.75f, w = s_valueW - em * 4.6f - side * 2;
@@ -1560,14 +1518,14 @@ namespace
             ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
             float inner = b.x - a.x - 4, grab = std::min(std::max(inner / (hi - lo + 1), ImGui::GetStyle().GrabMinSize), inner);
             float x0 = a.x + 2 + grab * 0.5f, x1 = b.x - 2 - grab * 0.5f, y = (a.y + b.y) * 0.5f;
-            const float x = x0 + (x1 - x0) * float(*v - lo) / float(hi - lo), t = std::floor(em * 0.27f), u = Line(em);
+            const float t = float(*v - lo) / float(hi - lo), x = x0 + (x1 - x0) * t, half = em * 0.46f, u = Line(em);
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            dl->AddRectFilled(ImVec2(x0 - u * 3, y - t - u * 3), ImVec2(x1 + u * 3, y + t + u * 3), IM_COL32(8, 6, 6, 255));
-            dl->AddRect(ImVec2(x0 - u * 2, y - t - u * 2), ImVec2(x1 + u * 2, y + t + u * 2), s_rowLit ? kIce : IM_COL32(140, 110, 70, 255), 0, 0, u);
-            Down(dl, ImVec2(x0, y - t), ImVec2(x1, y + t), IM_COL32(22, 16, 14, 255), IM_COL32(44, 34, 28, 255));
-            Down(dl, ImVec2(x0, y - t), ImVec2(x, y + t), IM_COL32(246, 216, 152, 255), IM_COL32(176, 122, 58, 255));
-            for (int side_ : { -1, 1 })
-                Knot(dl, ImVec2((side_ < 0 ? x0 : x1) + side_ * em * 0.36f, y), em * 0.36f, s_rowLit ? kWhite : kGold);
+            Art(dl, "bar", ImVec2(x0, y - half), ImVec2(x1, y + half), kTrack);
+            dl->PushClipRect(ImVec2(x0, y - half * 2), ImVec2(x, y + half * 2), true);
+            Art(dl, "bar", ImVec2(x0, y - half), ImVec2(x1, y + half), s_rowLit ? kRed : kBlood);
+            dl->PopClipRect();
+            if (s_rowLit)   // red on red: where it ends, in white
+                dl->AddRectFilled(ImVec2(x - u, y - half * 1.15f), ImVec2(x + u, y + half * 1.15f), kWhite);
             char text[32];
             std::snprintf(text, sizeof(text), format, *v);
             float tw = ImGui::CalcTextSize(text).x;
@@ -1575,17 +1533,15 @@ namespace
             return changed;
         }
 
-        // quit: a fiery line under it (leaving the game).
-        static bool CutButton(const char* label, bool quit = false)
+        // onRow: beside an option.
+        static bool CutButton(const char* label, bool onRow = false)
         {
-            const float em = ImGui::GetFontSize(), size = em * 0.98f, h = em * 1.6f, tw = Lettered(nullptr, size, ImVec2(0, 0), 0, label);
-            const ImVec2 lo = ImGui::GetCursorScreenPos(), sz(tw + em * 1.8f, h), hi(lo.x + sz.x, lo.y + h);
+            const float em = ImGui::GetFontSize(), size = em * 1.04f, h = em * 1.75f, tw = Lettered(nullptr, size, ImVec2(0, 0), 0, label);
+            const ImVec2 lo = ImGui::GetCursorScreenPos(), sz(tw + em * 2.4f, h), hi(lo.x + sz.x, lo.y + h);
             const bool pressed = ImGui::InvisibleButton(label, sz);
             const bool hot = ImGui::IsItemHovered() || (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible);
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            Key(dl, lo, hi, hot);
-            if (quit)
-                dl->AddRectFilled(ImVec2(lo.x + 1, hi.y - em * 0.14f), ImVec2(hi.x - 1, hi.y - 1), kFire);
+            Key(dl, lo, hi, hot, onRow);
             Lettered(dl, size, ImVec2(lo.x + (sz.x - tw) * 0.5f, (lo.y + hi.y) * 0.5f), hot ? kWhite : kBone, label);
             return pressed;
         }
@@ -1593,7 +1549,7 @@ namespace
         {
             Row(label, help);
             ImGui::PushID(label);
-            bool pressed = CutButton(button);
+            bool pressed = CutButton(button, true);
             RowItem();
             ImGui::PopID();
             return pressed;
@@ -1609,30 +1565,23 @@ namespace
             s_rowAt.y = ImGui::GetItemRectMax().y + em * 0.35f;
         }
 
-        // A pop-up's frame: the panel's lines and diamonds.
+        // A pop-up: the torn box behind what follows (its window draws no background).
         static void Brackets()
         {
             const ImVec2 a = ImGui::GetWindowPos(), s = ImGui::GetWindowSize();
             ImDrawList* dl = ImGui::GetWindowDrawList();
             const float em = ImGui::GetFontSize();
             dl->PushClipRectFullScreen();
-            Frame(dl, ImVec2(a.x, a.y), ImVec2(a.x + s.x, a.y + s.y), em, em * 0.62f);
+            for (int i = 0; i < 2; i++)
+                Panel(dl, a, ImVec2(a.x + s.x, a.y + s.y), em);
             dl->PopClipRect();
         }
-
-        // A pop-up's page.
-        static void Page(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float em)
-        {
-            Down(dl, lo, hi, IM_COL32(24, 20, 15, 250), IM_COL32(9, 8, 6, 250));
-        }
-        // Its name, on a blue plate on a silver band.
+        // Its name, on a stroke of blood.
         static void Title(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float em, const char* text)
         {
-            const float y = Band(dl, lo, ImVec2(hi.x, lo.y + em * 2.7f), em), half = em * 0.62f, mid = (lo.x + hi.x) * 0.5f;
-            const float most = (hi.x - lo.x) * 0.5f - half * 8.0f, w = Carved(nullptr, em * 1.12f, lo, 0, text);
-            const float halfW = std::clamp(w * 0.5f + em * 2.0f, em * 5.0f, most), room = halfW * 2 - em * 2.4f;
-            Plate(dl, mid, y, halfW, half, em);
-            Carved(dl, em * 1.12f, ImVec2(mid - std::min(w, room) * 0.5f, y), kWhite, text, room);
+            const float size = em * 1.5f, room = hi.x - lo.x - em * 5.0f, w = std::min(Lettered(nullptr, size, lo, 0, text), room), y = lo.y + em * 1.7f;
+            Lit(dl, ImVec2(lo.x + em * 0.4f, y - em * 1.2f), ImVec2(lo.x + w + em * 4.6f, y + em * 1.2f));
+            Lettered(dl, size, ImVec2(lo.x + em * 1.7f, y), kWhite, text, room);
         }
 
         static std::string Utf8(const std::u16string& s)
@@ -1688,11 +1637,10 @@ namespace
             ImGui::SetNextWindowPos(ImVec2((io.DisplaySize.x - size.x) * 0.5f, (io.DisplaySize.y - size.y) * 0.5f));
             ImGui::SetNextWindowSize(size);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-            ImGui::Begin("##messagebox", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
+            ImGui::Begin("##messagebox", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
             ImGui::PopStyleVar();
             ImDrawList* dl = ImGui::GetWindowDrawList();
             const ImVec2 wp = ImGui::GetWindowPos(), we(wp.x + size.x, wp.y + size.y);
-            Page(dl, wp, we, em);
             Brackets();
             Title(dl, wp, we, em, title.empty() ? "Afro Samurai" : title.c_str());
             dl->AddText(ImGui::GetFont(), em, ImVec2(wp.x + pad, wp.y + em * 2.9f + pad), kWhite, text.c_str(), nullptr, width - pad * 2);
@@ -1770,12 +1718,11 @@ namespace
             ImGui::SetNextWindowPos(ImVec2((io.DisplaySize.x - size.x) * 0.5f, (io.DisplaySize.y - size.y) * 0.5f));
             ImGui::SetNextWindowSize(size);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-            ImGui::Begin("##textentry", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
+            ImGui::Begin("##textentry", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
             ImGui::PopStyleVar();
             Brackets();
             ImDrawList* dl = ImGui::GetWindowDrawList();
             const ImVec2 wp = ImGui::GetWindowPos(), we(wp.x + size.x, wp.y + size.y);
-            Page(dl, wp, we, em);
             const std::string title = Utf8(r.title);
             Title(dl, wp, we, em, title.empty() ? "Enter text" : title.c_str());
             std::string description = Utf8(r.description);
@@ -1783,7 +1730,7 @@ namespace
             // What has been typed, and how much fits.
             ImVec2 a(wp.x + em * 1.5f, wp.y + em * 5.9f), b(we.x - em * 1.5f, wp.y + em * 8.0f);
             dl->AddRectFilled(a, b, IM_COL32(4, 4, 5, 255));
-            dl->AddRect(a, b, Fade(kGold, 0.7f), 0, 0, Line(em));
+            dl->AddRect(a, b, Fade(kSilver, 0.7f), 0, 0, Line(em));
             std::string text = Utf8(s_text);
             dl->PushClipRect(a, b, true);
             float tw = Measure(ImGui::GetFont(), em * 1.25f, text.c_str()).x, room = b.x - a.x - em * 5;
@@ -1891,14 +1838,14 @@ namespace
             if (!BeginRows("general"))
                 return;
             {
-                static const int kIds[] = { 0, 1, 3, 4, 5, 6 };
-                static const char* kNames[] = { "Automatic (Windows)", "English", "Deutsch", "Fran\xC3\xA7" "ais",
+                static const int kIds[] = { 0, 1, 4, 5, 6 };
+                static const char* kNames[] = { "Automatic (Windows)", "English", "Fran\xC3\xA7" "ais",
                                                 "Espa\xC3\xB1" "ol", "Italiano" };
                 int setting = afro::options::LanguageSetting(), pick = 0;
-                for (int i = 0; i < 6; i++)
+                for (int i = 0; i < 5; i++)
                     if (kIds[i] == setting)
                         pick = i;
-                if (RowCombo("Language", &pick, kNames, 6, "Text in the menus and subtitles. Takes effect at the next start."))
+                if (RowCombo("Language", &pick, kNames, 5, "Text in the menus and subtitles. Takes effect at the next start."))
                     afro::options::SetLanguage(kIds[pick]);
             }
 #if GAME_DWG3
@@ -2078,7 +2025,7 @@ namespace
 #elif GAME_FR
                 Row("Field of view", "Horizontal, in degrees at 16:9 (wider screens see more at the sides). 52 is the game's own.");
 #else
-                Row("Field of view", "The game's camera field of view. 65 is the game's own.");
+                Row("Field of view", "Horizontal, in degrees at 16:9. 83 is the game's own; cutscenes keep their framing.");
 #endif
                 Slider("##camfov", &pick, afro::options::kMinCameraFov, afro::options::kMaxCameraFov, "%d\xC2\xB0");
                 if (pick != fov)
@@ -2219,6 +2166,20 @@ namespace
                     Slider("##coloureffects", &nTint, 0, 100, "%d%%");
                     if (nBlur != blur || nBloom != bloom || nTint != tint)
                         afro::options::SetGameEffects(nBlur, nBloom, nTint);
+                }
+#endif
+#if GAME_AFRO
+                {
+                    const int bloom = afro::options::Bloom(), dof = afro::options::DofStrength(), shake = afro::options::ShakeStrength();
+                    int nBloom = bloom, nDof = dof, nShake = shake;
+                    Row("Bloom", "The glow round bright things. 100% is the game's own.");
+                    Slider("##bloom", &nBloom, 0, 100, "%d%%");
+                    Row("Depth of field", "How blurred things out of focus are. 100% is the game's own.");
+                    Slider("##dof", &nDof, 0, 100, "%d%%");
+                    Row("Camera shake", "How much hits shake the camera. 100% is the game's own.");
+                    Slider("##shake", &nShake, 0, 100, "%d%%");
+                    if (nBloom != bloom || nDof != dof || nShake != shake)
+                        afro::options::SetAfroEffects(nBloom, nDof, nShake);
                 }
 #endif
                 if (nb != 0 || nc != 100 || ng != 100 || ns != 100)
@@ -2624,13 +2585,35 @@ namespace
         }
 #endif
 
+#if GAME_AFRO
+        // Cheats (afro_cheats.cpp): they work at once, in the middle of a fight too.
+        void TabCheats()
+        {
+            if (!BeginRows("cheats"))
+                return;
+            static const struct { const char* label; const char* help; bool (*get)(); void (*set)(bool); } kRows[] = {
+                { "God mode", "Hits take no health off you. Falling out of the level still kills.", afro::options::GodMode, afro::options::SetGodMode },
+                { "One-hit kills", "Any hit of yours kills an enemy. Turn it off if a boss fight gets stuck.", afro::options::OneHitKills, afro::options::SetOneHitKills },
+                { "Infinite focus", "Your focus never runs out.", afro::options::InfiniteGauge, afro::options::SetInfiniteGauge },
+            };
+            for (const auto& row : kRows)
+            {
+                bool on = row.get();
+                if (RowCheck(row.label, &on, row.help))
+                    row.set(on);
+            }
+            EndRows();
+        }
+#endif
+
         void DrawSettings(ImGuiIO& io, float scale)
         {
-            // In the look of the game's own menus: the section's name in large gold letters over a
-            // fine line, the sections down the left (the controller's "ring" in the code
-            // below), the options in the dark panel, a line of help, and the prompts in the foot.
+            // In the look of the game's own menus (Drawing, above): the brush lettering and the
+            // sections along the slanted strip (the controller's "ring" in the code below), the
+            // options in the torn box, a line of help and the buttons under it.
             ApplyStyle(scale);
             const float em = ImGui::GetFontSize(), u = std::max(1.0f, em / 16.0f);
+            ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, 110));   // the game steps back
             ImVec2 size(std::min(em * 56, io.DisplaySize.x * 0.97f), std::min(em * 33, io.DisplaySize.y * 0.95f));
             // In the middle, on opening and whenever the screen (or the text) changes size.
             static ImVec4 placed;
@@ -2653,7 +2636,7 @@ namespace
             s_settingsShown = true;
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
             bool visible = ImGui::Begin("Afro Samurai Recompiled###settings", &open,
-                                        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                                        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoResize |
                                             ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
             ImGui::PopStyleVar();
             if (!visible)
@@ -2662,16 +2645,16 @@ namespace
                 return;
             }
 
-            struct Section { const char* name; const char* hint; std::function<void()> draw; };
+            struct Section { const char* name; const char* hint; std::function<void()> draw; const char* ink; };
             const Section sections[] = {
-                { "General", "Language, button prompts and saves.", [&] { TabGeneral(); } },
+                { "General", "Language, button prompts and saves.", [&] { TabGeneral(); }, "ink_general" },
 #if GAME_BLADES
                 { "Customise", "Her outfit, her swords and your own colours.", [&] { TabCustomise(); } },
 #endif
-                { "Display", "Window, resolution, field of view and V-Sync.", [&] { TabDisplay(); } },
-                { "Graphics", "Anti-aliasing, scaling and the look of the picture.", [&] { TabGraphics(); } },
-                { "Performance", "Frame rate and shader loading.", [&] { TabPerformance(); } },
-                { "Controls", "Controller, mouse and keyboard.", [&] { TabControls(); } },
+                { "Display", "Window, resolution, field of view and V-Sync.", [&] { TabDisplay(); }, "ink_display" },
+                { "Graphics", "Anti-aliasing, scaling and the look of the picture.", [&] { TabGraphics(); }, "ink_graphics" },
+                { "Performance", "Frame rate and shader loading.", [&] { TabPerformance(); }, "ink_performance" },
+                { "Controls", "Controller, mouse and keyboard.", [&] { TabControls(); }, "ink_controls" },
 #if GAME_LP2
                 { "Cheats", "God mode, ammo, thermal energy and the Battle Gauge.", [&] { TabCheats(); } },
 #endif
@@ -2687,7 +2670,10 @@ namespace
 #if GAME_DWG3
                 { "Cheats", "God mode, infinite SP and infinite boost, for each player.", [&] { TabCheats(); } },
 #endif
-                { "Achievements", "What you have unlocked so far.", [&] { DrawAchievements(scale); } },
+#if GAME_AFRO
+                { "Cheats", "God mode, one-hit kills and focus.", [&] { TabCheats(); }, "ink_cheats" },
+#endif
+                { "Achievements", "What you have unlocked so far.", [&] { DrawAchievements(scale); }, "ink_achievements" },
             };
             constexpr int count = int(std::size(sections));
             s_tabCount = count;
@@ -2704,50 +2690,43 @@ namespace
 
             ImDrawList* dl = ImGui::GetWindowDrawList();
             const ImVec2 wp = ImGui::GetWindowPos(), we(wp.x + size.x, wp.y + size.y);
-            const float headH = em * 3.7f, hintH = em * 1.9f, footH = em * 2.9f;
-            const ImVec2 bodyLo(wp.x, wp.y + headH), bodyHi(we.x, we.y - footH - hintH);
+            // On a screen too small for it the page is squeezed; everything keeps its place on it.
+            const float ex = size.x / 56, ey = size.y / 33;
+            auto at = [&](float x, float y) { return ImVec2(wp.x + x * ex, wp.y + y * ey); };
+            const ImVec2 bodyLo = at(24.6f, 6.0f), bodyHi = at(53.6f, 27.2f);
 
-            // ---- The page: the game shows through dark glass ----
-            Down(dl, wp, we, IM_COL32(24, 22, 24, 206), IM_COL32(10, 9, 10, 224));
-            dl->AddRect(wp, we, Fade(kGold, 0.45f), 0, 0, u);
-            const float titleY = Band(dl, wp, ImVec2(we.x, wp.y + headH), em);
-            // ---- Heading ----
+            // ---- The page, the lettering on its strip and its heading ----
+            Art(dl, "menu", wp, we);
             {
-                const float half = em * 0.80f, mid = (wp.x + we.x) * 0.5f, ts = em * 2.1f;
-                const char* name = sections[s_tabCurrent].name;
-                const float w = Lettered(nullptr, ts, wp, 0, name);
-                Lettered(dl, ts, ImVec2(mid - w * 0.5f, titleY), kTitleGold, name);
-                Plate(dl, mid, titleY, w * 0.5f + em * 1.9f, half, em);
-                // The game's name at the left, the version and the close cross at the right.
-                Carved(dl, em * 0.92f, ImVec2(wp.x + em * 1.1f, titleY - em * 0.52f), kTitleGold, "Afro Samurai", em * 13.0f);
-                Lettered(dl, em * 0.80f, ImVec2(wp.x + em * 1.1f, titleY + em * 0.58f), kSilver, "Recompiled for PC");
-                const float vs = em * 0.82f, close = em * 1.6f, vw = Lettered(nullptr, vs, wp, 0, AFRO_VERSION_SHOWN);
-                Lettered(dl, vs, ImVec2(we.x - close - em * 1.1f - vw, titleY), kSilver, AFRO_VERSION_SHOWN);
-                const ImVec2 cl(we.x - close - em * 0.6f, titleY - close * 0.5f);
-                ImGui::SetCursorScreenPos(cl);
+                const float tall = 20.5f * ey, wide = tall * 300 / 560;
+                const ImVec2 mid = at(6.6f, 16.6f);
+                Art(dl, sections[s_tabCurrent].ink ? sections[s_tabCurrent].ink : "ink_general", ImVec2(mid.x - wide * 0.5f, mid.y - tall * 0.5f), ImVec2(mid.x + wide * 0.5f, mid.y + tall * 0.5f));
+                Lettered(dl, em * 2.9f, at(9.7f, 3.3f), kWhite, sections[s_tabCurrent].name, 26 * ex);
+                Lettered(dl, em * 0.92f, at(10.3f, 5.4f), kSilver, "Recompiled for PC   " AFRO_VERSION_SHOWN, 14 * ex);
+                const float close = em * 1.6f;
+                const ImVec2 x = at(53.4f, 2.6f);
+                ImGui::SetCursorScreenPos(ImVec2(x.x - close * 0.5f, x.y - close * 0.5f));
                 ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
                 if (ImGui::InvisibleButton("##close", ImVec2(close, close)))
                     open = false;
                 ImGui::PopItemFlag();
-                const ImU32 col = ImGui::IsItemHovered() ? kWhite : kGold;
-                const ImVec2 x(cl.x + close * 0.5f, cl.y + close * 0.5f);
-                const float d = em * 0.34f;
-                dl->AddLine(ImVec2(x.x - d, x.y - d), ImVec2(x.x + d, x.y + d), col, 2.5f * u);
-                dl->AddLine(ImVec2(x.x + d, x.y - d), ImVec2(x.x - d, x.y + d), col, 2.5f * u);
+                const ImU32 col = ImGui::IsItemHovered() ? kIce : kWhite;
+                const float d = em * 0.38f;
+                dl->AddLine(ImVec2(x.x - d, x.y - d), ImVec2(x.x + d, x.y + d), col, 3 * u);
+                dl->AddLine(ImVec2(x.x + d, x.y - d), ImVec2(x.x - d, x.y + d), col, 3 * u);
             }
 
-            // ---- The sections: the chosen one glowing ----
-            const float listR = wp.x + std::min(em * 14.5f, size.x * 0.27f);
-            const float pitch = std::min(em * 2.5f, (bodyHi.y - bodyLo.y - em * 1.5f) / count);
-            auto itemY = [&](int i) { return bodyLo.y + em * 1.2f + (i + 0.5f) * pitch; };
+            // ---- The sections, stepping right along the strip; the chosen one in red ----
+            const float pitch = 2.35f * ey;
+            auto itemAt = [&](int i) { const float y = 8.6f + i * 2.35f; return at(11.4f + (y - 8.6f) * 0.27f, y); };   // its middle, where its name starts
             const int litBefore = s_sectionLit;
             s_sectionLit = -1;
             for (int i = 0; i < count; i++)
             {
-                float y = itemY(i);
-                ImGui::SetCursorScreenPos(ImVec2(wp.x, y - pitch * 0.45f));
+                const ImVec2 name = itemAt(i);
+                ImGui::SetCursorScreenPos(ImVec2(name.x - em * 1.8f, name.y - pitch * 0.45f));
                 ImGui::PushID(i);
-                if (ImGui::InvisibleButton("section", ImVec2(listR - wp.x, pitch * 0.9f)))
+                if (ImGui::InvisibleButton("section", ImVec2(em * 9.5f, pitch * 0.9f)))
                 {
                     s_tabCurrent = i;
                     if (io.NavVisible)   // picked with a controller: on to its options
@@ -2775,22 +2754,16 @@ namespace
                 bool on = i == s_tabCurrent, focus = ImGui::IsItemFocused() && io.NavVisible, hot = ImGui::IsItemHovered() || focus;
                 if (hot)
                     s_hint = sections[i].hint;
-                const float top = y - pitch * 0.36f, bottom = y + pitch * 0.36f, ts = em * 1.08f, x0 = wp.x + em * 0.5f;
-                if (on || hot)
-                    Lit(dl, ImVec2(x0, top), ImVec2(listR, bottom), on ? 1.0f : 0.45f);
-                // Right-aligned beside the spear, as the main menu's.
-                const float room = listR - x0 - em * 3.2f, w = std::min(Carved(nullptr, ts, wp, 0, sections[i].name), room);
                 if (on)
-                    Spear(dl, ImVec2(listR - em * 2.1f, y), em * 0.46f, 1);
-                Carved(dl, ts, ImVec2(listR - em * 3.2f - w, y), on || hot ? kWhite : kBone, sections[i].name, room);
+                    Dab(dl, ImVec2(name.x - em * 1.0f, name.y), em * 0.62f);
+                Lettered(dl, em * 1.5f, name, on ? (hot ? kIce : kRed) : hot ? kWhite : kSilver, sections[i].name, 9.0f * ex);
             }
 
             // ---- The options, in the dark panel ----
-            const float panelX = listR + em * 1.7f, panelTop = bodyLo.y + em * 1.45f;
-            Panel(dl, ImVec2(listR + em * 0.8f, bodyLo.y + em * 0.9f), ImVec2(we.x - em * 1.1f, bodyHi.y - em * 0.2f), em);
-            ImGui::SetCursorScreenPos(ImVec2(panelX, panelTop));
+            Panel(dl, bodyLo, bodyHi, em, 205);   // the figure on the page shows through
+            ImGui::SetCursorScreenPos(ImVec2(bodyLo.x, bodyLo.y + em * 0.3f));
             ImGui::PushID(s_tabCurrent);   // each section keeps its own scroll position
-            if (ImGui::BeginChild("options", ImVec2(we.x - panelX - em * 1.8f, bodyHi.y - panelTop - em * 0.75f), false,
+            if (ImGui::BeginChild("options", ImVec2(bodyHi.x - bodyLo.x, bodyHi.y - bodyLo.y - em * 0.5f), false,
                                   ImGuiWindowFlags_NavFlattened))
             {
                 Scroll();
@@ -2804,14 +2777,14 @@ namespace
             // ---- The help line, under the panel ----
             {
                 const char* hint = s_hint ? s_hint : sections[s_tabCurrent].hint;
-                const float room = size.x - em * 4.0f, ts = em * 1.0f, w = std::min(Lettered(nullptr, ts, wp, 0, hint), room);
-                Lettered(dl, ts, ImVec2((wp.x + we.x - w) * 0.5f, bodyHi.y + hintH * 0.5f), kBone, hint, room);
+                const float room = 41 * ex, ts = em * 1.04f, w = std::min(Lettered(nullptr, ts, wp, 0, hint), room);
+                const ImVec2 mid = at(39.1f, 28.7f);
+                Lettered(dl, ts, ImVec2(std::min(mid.x - w * 0.5f, at(54.0f, 0).x - w), mid.y), kHelpInk, hint, room);
             }
-            Foot(dl, ImVec2(wp.x + em * 1.1f, we.y - footH + em * 0.25f), ImVec2(we.x - em * 1.1f, we.y - em * 0.55f), em);
 
             // ---- The foot: what it can do, and the buttons ----
-            const float footY = we.y - footH * 0.5f - em * 0.15f;   // its middle
-            ImGui::SetCursorScreenPos(ImVec2(wp.x + em * 2.2f, footY - em * 0.8f));
+            const float footY = at(0, 30.7f).y;   // its middle
+            ImGui::SetCursorScreenPos(ImVec2(at(2.4f, 0).x, footY - em * 0.87f));
             if (CutButton("Reset to defaults"))
                 ImGui::OpenPopup("Reset all options?");
             Stop(0);
@@ -2820,7 +2793,7 @@ namespace
                 ImGui::OpenPopup("Use the handheld preset?");
             Stop(1);
             ImGui::SameLine(0, em * 0.6f);
-            if (CutButton("Quit to desktop", true))
+            if (CutButton("Quit to desktop"))
                 ImGui::OpenPopup("Quit Afro Samurai?");
             Stop(2);
             s_stopCount = s_stopNow + 1;
@@ -2837,7 +2810,7 @@ namespace
                     }
                 if (prompts == 3 || (prompts == 0 && afro::KeyboardInUse()))
                     pad = false;
-                float y = footY, x = we.x - em * 2.2f, ts = em * 0.98f;
+                float y = footY, x = at(53.8f, 0).x, ts = em * 1.0f;
                 auto words = [&](const char* text) {   // right to left
                     x -= Measure(ImGui::GetFont(), ts, text).x;
                     dl->AddText(ImGui::GetFont(), ts, ImVec2(x, y - ts * 0.55f), kWhite, text);
@@ -2872,7 +2845,7 @@ namespace
                 }
             }
 
-            if (ImGui::BeginPopupModal("Reset all options?", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+            if (ImGui::BeginPopupModal("Reset all options?", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoBackground))
             {
                 Brackets();
                 ImGui::TextUnformatted("Every option goes back to its default.");
@@ -2888,7 +2861,7 @@ namespace
                     ImGui::CloseCurrentPopup();
                 ImGui::EndPopup();
             }
-            if (ImGui::BeginPopupModal("Use the handheld preset?", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+            if (ImGui::BeginPopupModal("Use the handheld preset?", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoBackground))
             {
                 Brackets();
                 ImGui::TextUnformatted("For handheld PCs (Ryzen Z1 Extreme and similar):");
@@ -2905,12 +2878,12 @@ namespace
                     ImGui::CloseCurrentPopup();
                 ImGui::EndPopup();
             }
-            if (ImGui::BeginPopupModal("Quit Afro Samurai?", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+            if (ImGui::BeginPopupModal("Quit Afro Samurai?", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoBackground))
             {
                 Brackets();
                 ImGui::TextUnformatted("Progress since the last checkpoint will be lost.");
                 ImGui::Spacing();
-                if (CutButton("Quit", true))
+                if (CutButton("Quit"))
                 {
                     afro::renderer_host::Log("Quit to desktop (settings)");
                     afro::renderer_host::ExitProcess();
@@ -2949,7 +2922,7 @@ namespace
     {
         if (!s_imgui)
             return;
-        if (!s_overlay && (afro::textentry::Active() || s_overlayOpen || afro::options::ShowFps() || PopupPending() || s_quitHold >= 0 ||
+        if (!s_overlay && (afro::textentry::Active() || s_overlayOpen || afro::options::ShowFps() || s_splash || PopupPending() || s_quitHold >= 0 ||
                            afro::photo::Active() || !afro::photo::Toast().empty()))
             s_overlay = new OverlayDialog(s_imgui.get());
     }
@@ -2969,6 +2942,7 @@ namespace
         LoadOverlayFonts(s_imgui->GetIO());   // before the font texture is built
         s_imgui->SetPresenterAndImmediateDrawer(presenter, s_immediateDrawer.get());
         ApplyPostProcessing();
+        s_splash = !std::getenv("AFRO_NO_SPLASH");
         if (afro::options::Fullscreen())
             s_window->app->CallInUIThreadDeferred([] { s_window->window->SetFullscreen(true); });
         UpdateOverlay();

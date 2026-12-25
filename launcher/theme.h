@@ -1,5 +1,5 @@
-// The look of Setup and the launcher's smaller windows: the dark glass, silver and title-plate
-// blue of the F1 menu (runtime/src/gpu/xenia_bridge.cpp, ApplyStyle). Names below still say
+// The look of Setup and the launcher's smaller windows: the ink, paper and blood red
+// of the F1 menu (runtime/src/gpu/xenia_bridge.cpp, ApplyStyle). Names below still say
 // "lava" for the accent colour (kept from the Fracture launcher this comes from).
 //
 // Plain Win32: dark title bar (DWM), colours for statics / combo lists through
@@ -23,16 +23,16 @@
 
 namespace afro::theme
 {
-    constexpr COLORREF kBg = RGB(14, 13, 14);   // the menus' dark glass
-    constexpr COLORREF kPanel = RGB(26, 22, 21);   // a section's panel
-    constexpr COLORREF kEdge = RGB(140, 110, 70);   // borders, slider track: gold
-    constexpr COLORREF kHover = RGB(92, 34, 24);
-    constexpr COLORREF kText = RGB(238, 222, 192);   // pale gold
-    constexpr COLORREF kDim = RGB(198, 180, 148);
-    constexpr COLORREF kDisabled = RGB(120, 110, 96);
-    constexpr COLORREF kLava = RGB(158, 58, 32);   // red (the accent)
-    constexpr COLORREF kLavaHot = RGB(240, 200, 130);   // gold, highlights
-    constexpr COLORREF kLavaDeep = RGB(70, 24, 18);   // the red's shade
+    constexpr COLORREF kBg = RGB(24, 23, 23);   // the menus' ink
+    constexpr COLORREF kPanel = RGB(38, 36, 36);   // a section's panel
+    constexpr COLORREF kEdge = RGB(92, 88, 87);   // borders, slider track: grey
+    constexpr COLORREF kHover = RGB(86, 10, 11);
+    constexpr COLORREF kText = RGB(232, 230, 226);   // paper
+    constexpr COLORREF kDim = RGB(168, 165, 162);
+    constexpr COLORREF kDisabled = RGB(104, 101, 100);
+    constexpr COLORREF kLava = RGB(150, 8, 10);   // blood red (the accent)
+    constexpr COLORREF kLavaHot = RGB(226, 34, 28);   // bright red, highlights
+    constexpr COLORREF kLavaDeep = RGB(70, 5, 7);   // the red's shade
     constexpr COLORREF kOnLava = RGB(255, 255, 255);   // text and ticks on the accent colour
     constexpr COLORREF kOnPrimary = RGB(255, 255, 255);   // text on the red Play button
 

@@ -85,7 +85,7 @@ PPC_FUNC(sub_827B9C58)
         s_moved = Clock::now();
         // Sensitivity 100: 0.035 degrees per mouse count.
         const double radPerCount = afro::options::MouseSensitivity() / 100.0 * 0.035 * 3.14159265358979 / 180.0;
-        double tilt = dy * radPerCount * (afro::options::MouseInvertY() ? -1 : 1);
+        double tilt = dy * radPerCount * (afro::options::MouseInvertY() ? 1 : -1);   // below 0 looks down
         s_mouseTurn = float(dx * radPerCount);
         StoreF(base, self + kTilt, float(LoadF(base, self + kTilt) + tilt));
         StoreF(base, self + kRestTilt, LoadF(base, self + kTilt));

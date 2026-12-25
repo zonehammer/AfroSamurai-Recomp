@@ -37,7 +37,6 @@
 #include <thread>
 #include <vector>
 #include "pad.h"   // needs the standard headers and NOMINMAX from above
-#include "customise.h"
 
 namespace fs = std::filesystem;
 
@@ -119,10 +118,10 @@ namespace
         kFps = 100, kResolution, kFullscreen, kShowFps,
         kFilter, kSharpness, kAntialiasing,
         kMouseAim, kMouseNative, kSensitivity, kInvertY, kVibration,
-        kShaderCache, kVideoMode, kPopups, kSkipIntro, kAniso, kSaveBackups, kBrightness, kContrast, kGamma, kSaturation, kHdMap, kScreenFilter, kFilterStrength, kBlur, kBloom, kTint, kFov, kAimView, kCrosshair, kAsyncShaders, kShaderPreload, kLanguage, kVoices, kSplitScreen, kDeadLeft, kDeadRight,
+        kShaderCache, kVideoMode, kPopups, kSkipIntro, kAniso, kSaveBackups, kBrightness, kContrast, kGamma, kSaturation, kScreenFilter, kFilterStrength, kBloom, kDof, kShake, kFov, kAsyncShaders, kShaderPreload, kLanguage, kDeadLeft, kDeadRight,
         kStatus, kPlay, kSaves, kClearShaders, kKeyboard,
         kVsync, kCheckUpdates, kReportBug, kUpdateText, kPrompts,
-        kMonitor, kPadTest, kAchievements, kSuit, kPlates, kSkin, kHandheld, kAddDlc, kCheatGod, kCheatGold, kCheatGod2, kCheatGauge2, kCheatBoost, kCheatBoost2, kCheatAmmo, kCheatEnergy, kCheatGauge, kCheatOneHit, kCheatTequila, kCheatBombs, kEditor, kOutfit, kSword, kOwnColours, kHelp, kTabFirst,   // the sections, in order
+        kMonitor, kPadTest, kAchievements, kHandheld, kAddDlc, kCheatGod, kCheatOneHit, kCheatFocus, kHelp, kTabFirst,   // the sections, in order
         kMenuOpenSaves = 500, kMenuBackup, kMenuImportZip, kMenuImportFolder, kMenuClearShaders, kMenuFreeSpace,
 
         kKeyFirst = 300,                       // one combo per keybinds action
@@ -137,11 +136,7 @@ namespace
     Ini s_ini;
 
     // 0 = match the monitor; a rate from afro.ini that isn't listed gets its own item.
-#if GAME_DWG3
-    std::vector<int> s_fpsValues = { 30, 40, 60 };   // (runtime/src/qt_fps.cpp)
-#else
     std::vector<int> s_fpsValues = { 30, 40, 60, 120, 144, 165, 240, 360, 0 };
-#endif
 
     int S(int v) { return int(v * s_scale + 0.5); }
 
@@ -337,14 +332,14 @@ namespace
     }
 
     // ---- The options, a section at a time (menu_ui.h draws them) ----
-    struct Section { const wchar_t* name; const wchar_t* help; std::vector<HWND> rows; };
+    struct Section { const wchar_t* name; const wchar_t* ink; const wchar_t* help; std::vector<HWND> rows; };
     std::vector<Section> s_sections;
     int s_section = 0;
 
-    void AddSection(const wchar_t* name, const wchar_t* help)
+    void AddSection(const wchar_t* name, const wchar_t* ink, const wchar_t* help)   // ink: its brush lettering (launcher/art)
     {
         afro::ui::Make(s_window, afro::ui::Kind::Tab, kTabFirst + int(s_sections.size()), name, 0, 0, 10, 10, help);
-        s_sections.push_back({ name, help, {} });
+        s_sections.push_back({ name, ink, help, {} });
     }
     HWND AddRow(afro::ui::Kind kind, int id, const wchar_t* label, const wchar_t* help)
     {
@@ -358,7 +353,7 @@ namespace
     {
         using namespace afro::ui;
         const auto& rows = s_sections.back().rows;
-        const float pitch = std::min(kRowH, 548.0f / float(rows.size()));
+        const float pitch = std::min(kRowH, kPanelH / float(rows.size()));
         for (size_t i = 0; i < rows.size(); i++)
         {
             const float y = kPanelY + pitch * float(i);
@@ -396,14 +391,14 @@ namespace
         const int count = int(s_sections.size());
         s_section = std::clamp(pick, 0, count - 1);
         s_sectionHelp = s_sections[size_t(s_section)].help;
-        PaintSection(s_sections[size_t(s_section)].name, s_section, count);
+        PaintSection(s_sections[size_t(s_section)].name, s_sections[size_t(s_section)].ink);
         SendMessageW(s_window, WM_SETREDRAW, FALSE, 0);
         for (int i = 0; i < count; i++)
         {
             HWND tab = Item(kTabFirst + i);
             Data(tab)->on = i == s_section;
-            // The game's list down the left (menu_ui.h kListY / kListPitch).
-            SetWindowPos(tab, nullptr, 0, K(ItemY(i, count) - kListPitch * 0.45f), K(kListW), K(kListPitch * 0.9f), SWP_NOZORDER | SWP_NOACTIVATE);
+            // The list along the strip (menu_ui.h kListY / kListPitch).
+            SetWindowPos(tab, nullptr, K(ItemX(i)), K(ItemY(i) - kListPitch * 0.45f), K(kListW), K(kListPitch * 0.9f), SWP_NOZORDER | SWP_NOACTIVATE);
             for (HWND row : s_sections[size_t(i)].rows)
                 ShowWindow(row, i == s_section ? SW_SHOWNA : SW_HIDE);
         }
@@ -427,89 +422,9 @@ namespace
         return {};
     }
 
-    // ---- The picture ----
-    // Behind the heading: launcher_banner.png / .jpg next to the launcher (the
-    // project's own art; put your own there if you like).
-    std::vector<uint8_t> ReadAll(const fs::path& path)
-    {
-        std::ifstream f(path, std::ios::binary);
-        return std::vector<uint8_t>(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
-    }
-
-    // Decodes an image, crops it to the space's shape (its middle) and scales it to
-    // width x height pixels.
-    HBITMAP DecodeBanner(const std::vector<uint8_t>& data, int width, int height)
-    {
-        IWICImagingFactory* wic = nullptr;
-        if (data.empty() || FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
-                                                    IID_PPV_ARGS(&wic))))
-            return nullptr;
-        HBITMAP result = nullptr;
-        IWICStream* stream = nullptr;
-        IWICBitmapDecoder* decoder = nullptr;
-        IWICBitmapFrameDecode* frame = nullptr;
-        IWICFormatConverter* converter = nullptr;
-        IWICBitmapClipper* clipper = nullptr;
-        IWICBitmapScaler* scaler = nullptr;
-        UINT w = 0, h = 0;
-        if (SUCCEEDED(wic->CreateStream(&stream)) &&
-            SUCCEEDED(stream->InitializeFromMemory(const_cast<BYTE*>(data.data()), DWORD(data.size()))) &&
-            SUCCEEDED(wic->CreateDecoderFromStream(stream, nullptr, WICDecodeMetadataCacheOnDemand, &decoder)) &&
-            SUCCEEDED(decoder->GetFrame(0, &frame)) && SUCCEEDED(frame->GetSize(&w, &h)) && w && h &&
-            SUCCEEDED(wic->CreateFormatConverter(&converter)) &&
-            SUCCEEDED(converter->Initialize(frame, GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr,
-                                            0.0, WICBitmapPaletteTypeCustom)))
-        {
-            // Largest part of the image with the banner's shape.
-            WICRect crop{ 0, 0, INT(w), INT(h) };
-            if (uint64_t(w) * height > uint64_t(h) * width)
-            {
-                crop.Width = INT(uint64_t(h) * width / height);
-                crop.X = (INT(w) - crop.Width) / 2;
-            }
-            else
-            {
-                // From the top: a picture's subject (the game's mobile suit) has its head and
-                // body there, its feet lower down.
-                crop.Height = INT(uint64_t(w) * height / width);
-                crop.Y = 0;
-            }
-            std::vector<uint8_t> pixels(size_t(width) * height * 4);
-            if (SUCCEEDED(wic->CreateBitmapClipper(&clipper)) && SUCCEEDED(clipper->Initialize(converter, &crop)) &&
-                SUCCEEDED(wic->CreateBitmapScaler(&scaler)) &&
-                // 4 = high-quality cubic (Windows 10; not in every SDK's headers).
-                (SUCCEEDED(scaler->Initialize(clipper, width, height, WICBitmapInterpolationMode(4))) ||
-                 SUCCEEDED(scaler->Initialize(clipper, width, height, WICBitmapInterpolationModeFant))) &&
-                SUCCEEDED(scaler->CopyPixels(nullptr, width * 4, UINT(pixels.size()), pixels.data())))
-            {
-                BITMAPINFO bi{};
-                bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
-                bi.bmiHeader.biWidth = width;
-                bi.bmiHeader.biHeight = -height;   // top-down
-                bi.bmiHeader.biPlanes = 1;
-                bi.bmiHeader.biBitCount = 32;
-                bi.bmiHeader.biCompression = BI_RGB;
-                void* bits = nullptr;
-                result = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
-                if (result && bits)
-                    std::memcpy(bits, pixels.data(), pixels.size());
-            }
-        }
-        for (IUnknown* u : std::initializer_list<IUnknown*>{ scaler, clipper, converter, frame, decoder, stream, wic })
-            if (u)
-                u->Release();
-        return result;
-    }
-
     void PaintBackground()
     {
-        HBITMAP art = nullptr;
-        for (const char* name : { "launcher_banner.png", "launcher_banner.jpg", "launcher_banner.jpeg" })
-            if (!art && fs::exists(s_dir / name))
-                art = DecodeBanner(ReadAll(s_dir / name), afro::ui::K(afro::ui::kArtW), afro::ui::K(afro::ui::kArtH));
-        afro::ui::PaintPage(art, std::wstring(AFRO_VERSION_SHOWN, AFRO_VERSION_SHOWN + std::strlen(AFRO_VERSION_SHOWN)));
-        if (art)
-            DeleteObject(art);
+        afro::ui::PaintPage(std::wstring(AFRO_VERSION_SHOWN, AFRO_VERSION_SHOWN + std::strlen(AFRO_VERSION_SHOWN)));
     }
 
     std::wstring s_padGuide;   // what the controller's buttons do, while one is connected
@@ -552,92 +467,34 @@ namespace
         s_ini.Set("contrast", Pos(kContrast));
         s_ini.Set("gamma", Pos(kGamma));
         s_ini.Set("saturation", Pos(kSaturation));
-#if !GAME_FR
         s_ini.Set("screen_filter", kFilterIds[std::clamp(Selected(kScreenFilter), 0, int(std::size(kFilterIds)) - 1)]);
         s_ini.Set("screen_filter_strength", Pos(kFilterStrength));
-        s_ini.Set("blur_strength", Pos(kBlur));
         s_ini.Set("bloom", Pos(kBloom));
-        s_ini.Set("colour_effects", Pos(kTint));
-#endif
+        s_ini.Set("dof_strength", Pos(kDof));
+        s_ini.Set("shake_strength", Pos(kShake));
+        s_ini.Set("god_mode", Checked(kCheatGod));
+        s_ini.Set("one_hit_kills", Checked(kCheatOneHit));
+        s_ini.Set("infinite_focus", Checked(kCheatFocus));
         s_ini.Set("field_of_view", Pos(kFov));
-#if GAME_QT
-        s_ini.Set("aim_view", Pos(kAimView));
-        s_ini.Set("crosshair_size", Pos(kCrosshair));
-#endif
         s_ini.Set("button_prompts", Selected(kPrompts));
         s_ini.Set("mouse_invert_y", Checked(kInvertY));
-#if GAME_LP2 || GAME_QT || GAME_VBFA || GAME_BLADES || GAME_AFRO
         s_ini.Set("mouse_native", Checked(kMouseNative));
-#endif
         s_ini.Set("vibration", Checked(kVibration));
         s_ini.Set("stick_deadzone_left", Pos(kDeadLeft));
         s_ini.Set("stick_deadzone_right", Pos(kDeadRight));
         s_ini.Set("shader_cache", Checked(kShaderCache));
-#if !GAME_DWG3
         s_ini.Set("video_mode", Checked(kVideoMode));
-#endif
         s_ini.Set("achievement_popups", Checked(kPopups));
         s_ini.Set("skip_intro", Checked(kSkipIntro));
         s_ini.Set("anisotropic_filtering", Checked(kAniso));
-#if GAME_DWG3
-        s_ini.Set("hd_map", Checked(kHdMap));
-        s_ini.Set("split_screen", Checked(kSplitScreen));
-        s_ini.Set("voices", std::min(std::max(Selected(kVoices), 0), 2));
-#endif
         s_ini.Set("save_backups", Checked(kSaveBackups));
         s_ini.Set("async_shaders", Checked(kAsyncShaders));
         s_ini.Set("shader_preload", Checked(kShaderPreload));
         {
-            static const int kLanguageIds[] = { 0, 1, 3, 4, 5, 6 };
+            static const int kLanguageIds[] = { 0, 1, 4, 5, 6 };
             int pick = Selected(kLanguage);
-            s_ini.Set("language", kLanguageIds[pick >= 0 && pick < 6 ? pick : 0]);
+            s_ini.Set("language", kLanguageIds[pick >= 0 && pick < 5 ? pick : 0]);
         }
-#if GAME_LP2
-        s_ini.Set("god_mode", Checked(kCheatGod));
-        s_ini.Set("infinite_ammo", Checked(kCheatAmmo));
-        s_ini.Set("infinite_energy", Checked(kCheatEnergy));
-        s_ini.Set("infinite_gauge", Checked(kCheatGauge));
-#endif
-#if GAME_DWG3
-        s_ini.Set("god_mode", Checked(kCheatGod));
-        s_ini.Set("infinite_sp", Checked(kCheatGauge));
-        s_ini.Set("infinite_boost", Checked(kCheatBoost));
-        s_ini.Set("infinite_boost_p2", Checked(kCheatBoost2));
-        s_ini.Set("god_mode_p2", Checked(kCheatGod2));
-        s_ini.Set("infinite_sp_p2", Checked(kCheatGauge2));
-#endif
-#if GAME_BLADES
-        s_ini.Set("own_colours", Checked(kOwnColours));
-        s_ini.Set("outfit", std::max(0, Selected(kOutfit)));
-        s_ini.Set("sword_look", std::max(0, Selected(kSword)));
-        s_ini.Set("god_mode", Checked(kCheatGod));
-        s_ini.Set("one_hit_kills", Checked(kCheatOneHit));
-        s_ini.Set("infinite_rage", Checked(kCheatGauge));
-        s_ini.Set("infinite_ammo", Checked(kCheatAmmo));
-        s_ini.Set("infinite_heals", Checked(kCheatEnergy));
-        s_ini.Set("instant_rewind", Checked(kCheatBoost));
-#endif
-#if GAME_VBFA
-        s_ini.Set("god_mode", Checked(kCheatGod));
-        s_ini.Set("one_hit_kills", Checked(kCheatOneHit));
-        s_ini.Set("infinite_gauge", Checked(kCheatGauge));
-        s_ini.Set("infinite_ammo", Checked(kCheatAmmo));
-        s_ini.Set("infinite_gold", Checked(kCheatGold));
-#endif
-#if GAME_QT
-        s_ini.Set("god_mode", Checked(kCheatGod));
-        s_ini.Set("infinite_ammo", Checked(kCheatAmmo));
-        s_ini.Set("one_hit_kills", Checked(kCheatOneHit));
-#endif
-#if GAME_JWSH
-        s_ini.Set("god_mode", Checked(kCheatGod));
-        s_ini.Set("one_hit_kills", Checked(kCheatOneHit));
-        s_ini.Set("infinite_tequila", Checked(kCheatTequila));
-        s_ini.Set("fast_bombs", Checked(kCheatBombs));
-#endif
-        s_ini.Set("suit_colour", std::max(0, Selected(kSuit)));
-        s_ini.Set("plate_shade", std::max(0, Selected(kPlates)));
-        s_ini.Set("skin_colour", std::max(0, Selected(kSkin)));
         s_ini.SetString("monitor", ChosenMonitor(Selected(kMonitor)));
         if (!s_ini.Save(s_iniPath))
             MessageBoxW(s_window, L"Could not save afro.ini.", L"Afro Samurai Launcher", MB_ICONERROR);
@@ -1012,14 +869,6 @@ namespace
         MessageBoxW(s_window, text.c_str(), L"Afro Samurai Launcher - DLC", added.empty() ? MB_ICONWARNING : MB_ICONINFORMATION);
     }
 
-    void OpenEditor(int thing = 0)
-    {
-        afro::customise::Open(s_window, s_gameDir, s_hddDir, [] {
-            ShowSection(s_section);
-            InvalidateRect(s_window, nullptr, TRUE);
-            SetFocus(Item(kEditor));
-        }, thing);
-    }
 
     void OpenSaves()
     {
@@ -1549,20 +1398,16 @@ namespace
             return std::min(std::max(ini.Get(key, def), lo), hi);
         };
         using afro::ui::Kind;
-        AddSection(L"General", L"Language, button prompts and saves.");
+        AddSection(L"General", L"INK_GENERAL", L"Language, button prompts and saves.");
         {
-            static const int kLanguageIds[] = { 0, 1, 3, 4, 5, 6 };
+            static const int kLanguageIds[] = { 0, 1, 4, 5, 6 };
             int lang = ini.Get("language", 0), pick = 0;
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < 5; i++)
                 if (kLanguageIds[i] == lang)
                     pick = i;
-            Combo(kLanguage, L"Language", { L"Automatic (Windows)", L"English", L"Deutsch", L"Français", L"Español", L"Italiano" }, pick,
+            Combo(kLanguage, L"Language", { L"Automatic (Windows)", L"English", L"Français", L"Español", L"Italiano" }, pick,
                   L"Text in the menus and subtitles.");
         }
-#if GAME_DWG3
-        Combo(kVoices, L"Voices", { L"As set in the game", L"English", L"Japanese" }, clampIni("voices", 0, 0, 2),
-              L"Missions and movies. Both are on your disc. The game's own setting is Audio Language, in its options.");
-#endif
         Combo(kPrompts, L"Button prompts", { L"Automatic", L"A B X Y", L"PlayStation", L"Keyboard / mouse" }, clampIni("button_prompts", 0, 0, 3),
               L"The buttons shown in the game, its tutorials and the F1 menu. Automatic follows what you play with.");
         Check(kShowFps, L"FPS counter", ini.Get("show_fps", 0) != 0, L"Shows the frame rate while you play.");
@@ -1574,44 +1419,17 @@ namespace
         Button(kClearShaders, L"Clean up", L"Choose", L"Free up disk space, or clear the shader cache.");
         Button(kAddDlc, L"DLC", L"Add", L"Installs your own downloadable content, from the package files on your console's drive.");
 
-        AddSection(L"Customise", L"Ayumi, her outfits and the weapons, as you like them.");
-        Button(kEditor, L"Characters and weapons", L"Open", L"Colour her hair, skin, eyes, outfits and weapons, paint on them, or put pictures of yours on.");
-        Check(kOwnColours, L"Use my colours", ini.Get("own_colours", 1) != 0, L"Off: everything has the game's own colours. What you made is kept. From the next start of the game.");
-        Combo(kOutfit, L"Outfit", { L"As chosen in the game", L"Base costume", L"Winter costume", L"Skyguard costume", L"Dragon form", L"Play as Zero", L"Play as Michelle" },
-              clampIni("outfit", 0, 0, 6), L"What she wears in the story, or who you play as. From the next checkpoint or level; Zero and Michelle from the next start of the game.");
-        Combo(kSword, L"Swords' look", { L"As the ones she carries", L"Katanas", L"Swords of Anger", L"Swords of the Shining Star", L"Swords of Emerald Light", L"Swords of Dragon Might",
-                                         L"Swords of Blood Ruby", L"Swords of the Golem Age", L"Swords of Swift Revenge", L"Chaos Swords of the Vicar" },
-              clampIni("sword_look", 0, 0, 9), L"How her swords look. What they can do stays that of the ones she carries.");
-
-        AddSection(L"Display", L"Window, resolution, field of view and V-Sync.");
+        AddSection(L"Display", L"INK_DISPLAY", L"Window, resolution, field of view and V-Sync.");
         FillMonitors(AddRow(Kind::List, kMonitor, L"Monitor", L"The screen the game opens on."), ini.GetString("monitor", ""));
         Check(kFullscreen, L"Fullscreen", ini.Get("fullscreen", 0) != 0, L"Fills the screen. F11 does the same in the game.");
         Combo(kResolution, L"Resolution", { L"720p (original)", L"1440p", L"2160p (4K)" }, clampIni("resolution_scale", 1, 1, 3) - 1,
               L"The game renders at this resolution.");
         // As options.h (kGameCameraFov, kMinCameraFov, kMaxCameraFov).
-#if GAME_QT
-        Slider(kFov, L"Field of view", 60, 110, clampIni("field_of_view", 81, 60, 110), L"\u00B0",
-               L"Horizontal, in degrees at 16:9. 81 is the game's own; aiming still zooms in, and cutscenes keep their framing.");
-        // As options.h (kMinAimView, kMaxAimView, kMinCrosshair, kMaxCrosshair).
-        Slider(kAimView, L"View while aiming", 80, 200, clampIni("aim_view", 100, 80, 200), L"%",
-               L"100% is the game's own zoom. Higher zooms in less when you hold aim; scopes keep their zoom.");
-        Slider(kCrosshair, L"Crosshair size", 25, 150, clampIni("crosshair_size", 100, 25, 150), L"%", L"100% is the game's own.");
-#elif GAME_VBFA
-        Slider(kFov, L"Field of view", 60, 110, clampIni("field_of_view", 86, 60, 110), L"\u00B0",
-               L"Horizontal, in degrees at 16:9. 86 is the game's own. Higher shows more around you.");
-#elif GAME_BLADES
-        Slider(kFov, L"Field of view", 60, 110, clampIni("field_of_view", 90, 60, 110), L"\u00B0",
-               L"Horizontal, in degrees at 16:9. 90 is the game's own; cutscenes keep their framing.");
-#else
-        Slider(kFov, L"Field of view", 50, 110, clampIni("field_of_view", 59, 50, 110), L"\u00B0",
-               L"Horizontal, in degrees at 16:9 (wider screens see more at the sides). 59 is the game's own.");
-#endif
-#if GAME_DWG3
-        Check(kHdMap, L"HD map", ini.Get("hd_map", 1) != 0, L"The mission map and its icons redrawn in high resolution.");
-#endif
+        Slider(kFov, L"Field of view", 60, 110, clampIni("field_of_view", 83, 60, 110), L"\u00B0",
+               L"Horizontal, in degrees at 16:9. 83 is the game's own; cutscenes keep their framing.");
         Check(kVsync, L"V-Sync", ini.Get("vsync", 0) != 0, L"No tearing. Turn off for G-Sync / FreeSync.");
 
-        AddSection(L"Graphics", L"Anti-aliasing, scaling and the look of the picture.");
+        AddSection(L"Graphics", L"INK_GRAPHICS", L"Anti-aliasing, scaling and the look of the picture.");
         Combo(kAntialiasing, L"Anti-aliasing", { L"Off", L"FXAA", L"FXAA (extreme)", L"SMAA (sharper)" }, clampIni("antialiasing", 0, 0, 3),
               L"Smooths jagged edges. SMAA keeps the picture sharpest.");
         Combo(kFilter, L"Scaling", { L"Bilinear", L"AMD CAS (sharpen)", L"AMD FSR (upscale)", L"NVIDIA NIS (upscale)" }, clampIni("filter", 0, 0, 3),
@@ -1625,28 +1443,21 @@ namespace
                                                  L"Vivid (rich colour)" }, FilterIndex(clampIni("screen_filter", 0, 0, 9)),
               L"A look laid over the final picture.");
         Slider(kFilterStrength, L"Filter strength", 0, 100, clampIni("screen_filter_strength", 100, 0, 100), L"%", L"How strong the screen filter is.");
-        Slider(kBlur, L"Motion blur", 0, 100, clampIni("blur_strength", 15, 0, 100), L"%", L"The smear when you dash and turn. 100% is the game's own.");
         Slider(kBloom, L"Bloom", 0, 100, clampIni("bloom", 50, 0, 100), L"%", L"The glow round bright things. 100% is the game's own.");
-        Slider(kTint, L"Colour filter", 0, 100, clampIni("colour_effects", 50, 0, 100), L"%", L"The tint each level lays over the picture. 100% is the game's own, 0% is plain colours.");
+        Slider(kDof, L"Depth of field", 0, 100, clampIni("dof_strength", 100, 0, 100), L"%", L"How blurred things out of focus are. 100% is the game's own.");
+        Slider(kShake, L"Camera shake", 0, 100, clampIni("shake_strength", 100, 0, 100), L"%", L"How much hits shake the camera. 100% is the game's own.");
         Check(kAniso, L"16x texture filtering", ini.Get("anisotropic_filtering", 1) != 0, L"Sharper floors and walls seen at an angle; costs very little.");
 
         Tighten();
 
-        AddSection(L"Performance", L"Frame rate and shader loading.");
-        int fps = ini.Get("fps", GAME_DWG3 || GAME_BLADES || GAME_AFRO ? 60 : 30), fpsIndex = -1;
+        AddSection(L"Performance", L"INK_PERFORMANCE", L"Frame rate and shader loading.");
+        int fps = ini.Get("fps", 60), fpsIndex = -1;
         for (size_t i = 0; i < s_fpsValues.size(); i++)
             if (s_fpsValues[i] == fps)
                 fpsIndex = int(i);
-#if GAME_DWG3
-        if (fpsIndex < 0)
-            fpsIndex = 2;
-        HWND fpsCombo = Combo(kFps, L"Frame rate", { L"30", L"40 (handheld)", L"60 (the game's own)" }, 0,
-                              L"Missions and menus alike; the game keeps its right speed at any of them.");
-#else
         HWND fpsCombo = Combo(kFps, L"Frame rate",
                               { L"30 (original)", L"40 (handheld)", L"60", L"120", L"144", L"165", L"240", L"360", L"Match monitor" }, 0,
                               L"30 is the game's own. The game keeps its right speed at any of them.");
-#endif
         if (fpsIndex < 0)
         {
             // A custom rate from afro.ini: keep it as its own choice.
@@ -1656,88 +1467,41 @@ namespace
             fpsIndex = int(s_fpsValues.size()) - 1;
         }
         SendMessageW(fpsCombo, CB_SETCURSEL, WPARAM(fpsIndex), 0);
-#if !GAME_DWG3
-        Check(kVideoMode, L"Videos at 30 FPS", ini.Get("video_mode", 1) != 0, L"Avoids flicker in the game's videos.");
-#endif
+        Check(kVideoMode, L"Videos at 30 FPS", ini.Get("video_mode", 0) != 0, L"Avoids flicker in the game's videos.");
         Check(kShaderCache, L"Shader cache", ini.Get("shader_cache", 1) != 0, L"Keeps shaders between runs: less stutter after the first time.");
         Check(kAsyncShaders, L"Don't wait for shaders", ini.Get("async_shaders", 1) != 0,
               L"Less stutter the first time something is drawn; an object may appear a moment late instead.");
         Check(kShaderPreload, L"Build shaders first", ini.Get("shader_preload", 0) != 0, L"Builds all cached shaders before the game starts. Slower to start, smoother to play.");
 
-        AddSection(L"Controls", L"Controller, mouse and keyboard.");
+        AddSection(L"Controls", L"INK_CONTROLS", L"Controller, mouse and keyboard.");
         Check(kVibration, L"Vibration", ini.Get("vibration", 1) != 0, L"Controller rumble.");
-#if GAME_DWG3
-        Check(kSplitScreen, L"Split screen", ini.Get("split_screen", 0) != 0, L"A second controller is player 2: press Start on it in the mission menu. Off: every controller is player 1.");
-#endif
         Slider(kDeadLeft, L"Left stick dead zone", 0, 50, clampIni("stick_deadzone_left", 0, 0, 50), L"%", L"Turn it up if you drift without touching the stick. 0 is the game's own.");
         Slider(kDeadRight, L"Right stick dead zone", 0, 50, clampIni("stick_deadzone_right", 0, 0, 50), L"%", L"Turn it up if the camera turns by itself. 0 is the game's own.");
         Check(kMouseAim, L"Mouse aim", ini.Get("mouse_aim", 1) != 0, L"Play with WASD and the mouse: the mouse turns the camera and aims.");
         Slider(kSensitivity, L"Mouse sensitivity", 1, 200, ini.Get("mouse_sensitivity", 50), L"", L"How far the camera turns when the mouse moves.");
         Check(kInvertY, L"Invert mouse Y", ini.Get("mouse_invert_y", 0) != 0, L"Moving the mouse up looks down.");
-#if GAME_LP2 || GAME_QT || GAME_VBFA || GAME_BLADES || GAME_AFRO
         Check(kMouseNative, L"Native mouse look", ini.Get("mouse_native", 1) != 0,
               L"The mouse turns the camera directly by an angle. Off: the mouse acts as the right stick.");
-#endif
         Button(kKeyboard, L"Key bindings", L"Change", L"Which key or mouse button does what.");
         Button(kPadTest, L"Controller test", L"Open", L"Shows what the game sees from your controllers.");
 
-#if GAME_LP2
-        // Cheats (lp2_cheats.cpp, as the F1 menu's Cheats page).
-        AddSection(L"Cheats", L"God mode, ammo, thermal energy and the Battle Gauge.");
-        Check(kCheatGod, L"God mode", ini.Get("god_mode", 0) != 0, L"You and the VS you ride take no damage. Falling out of the level still kills.");
-        Check(kCheatAmmo, L"Infinite ammo", ini.Get("infinite_ammo", 0) != 0, L"Your weapons never run down or reload, and grenades never run out.");
-        Check(kCheatEnergy, L"Infinite thermal energy", ini.Get("infinite_energy", 0) != 0,
-              L"Your thermal energy fills up the first time you use some, and stays full.");
-        Check(kCheatGauge, L"Infinite Battle Gauge", ini.Get("infinite_gauge", 0) != 0, L"Dying costs no Battle Gauge, so you can always come back.");
-
-#endif
-#if GAME_BLADES
-        // Cheats (afro_data.cpp, as the F1 menu's Cheats page).
-        AddSection(L"Cheats", L"God mode, one-hit kills, rage, ammo, heal points and time rewind.");
+        // Cheats (afro_cheats.cpp, as the F1 menu's Cheats page).
+        AddSection(L"Cheats", L"INK_CHEATS", L"God mode, one-hit kills and focus.");
         Check(kCheatGod, L"God mode", ini.Get("god_mode", 0) != 0, L"Hits take no health off you. Falling out of the level still kills.");
         Check(kCheatOneHit, L"One-hit kills", ini.Get("one_hit_kills", 0) != 0, L"Any hit of yours kills an enemy. Turn it off if a boss fight gets stuck.");
-        Check(kCheatGauge, L"Infinite rage", ini.Get("infinite_rage", 0) != 0, L"The rage for your magic stays full.");
-        Check(kCheatAmmo, L"Infinite ammo", ini.Get("infinite_ammo", 0) != 0, L"Your guns never run out.");
-        Check(kCheatEnergy, L"Infinite heal points", ini.Get("infinite_heals", 0) != 0, L"You always have three heal points.");
-        Check(kCheatBoost, L"Instant time rewind", ini.Get("instant_rewind", 0) != 0, L"No wait before you can rewind time again.");
-#endif
-#if GAME_VBFA
-        // Cheats (afro_cheats.cpp, as the F1 menu's Cheats page).
-        AddSection(L"Cheats", L"God mode, one-hit kills, rage, throwing weapons and gold.");
-        Check(kCheatGod, L"God mode", ini.Get("god_mode", 0) != 0, L"Hits take no health off you.");
-        Check(kCheatOneHit, L"One-hit kills", ini.Get("one_hit_kills", 0) != 0, L"Any hit of yours kills an enemy. Turn it off if a boss fight gets stuck.");
-        Check(kCheatGauge, L"Infinite rage", ini.Get("infinite_gauge", 0) != 0, L"The rage for your runes stays full.");
-        Check(kCheatAmmo, L"Infinite throwing weapons", ini.Get("infinite_ammo", 0) != 0, L"Axes and fire flasks never run out.");
-        Check(kCheatGold, L"Endless gold", ini.Get("infinite_gold", 0) != 0, L"You never have less than 10,000 gold. It is saved with your game.");
-#endif
-#if GAME_QT
-        // Cheats (qt_cheats.cpp, as the F1 menu's Cheats page).
-        AddSection(L"Cheats", L"God mode, infinite ammo and one-hit kills.");
-        Check(kCheatGod, L"God mode", ini.Get("god_mode", 0) != 0, L"Hits take no life off you. Falling out of the level still kills.");
-        Check(kCheatAmmo, L"Infinite ammo", ini.Get("infinite_ammo", 0) != 0, L"Your weapons never run down or need reloading.");
-        Check(kCheatOneHit, L"One-hit kills", ini.Get("one_hit_kills", 0) != 0, L"Any hit on an enemy kills it. Turn it off if a boss fight gets stuck.");
-#endif
-#if GAME_DWG3
-        // Cheats (qt_cheats.cpp, as the F1 menu's Cheats page).
-        AddSection(L"Cheats", L"God mode, infinite SP and infinite boost, for each player.");
-        Check(kCheatGod, L"Player 1: God mode", ini.Get("god_mode", 0) != 0, L"Player 1's armor never drops.");
-        Check(kCheatGauge, L"Player 1: Infinite SP", ini.Get("infinite_sp", 0) != 0, L"Player 1's SP gauge stays full: SP attacks whenever you like.");
-        Check(kCheatBoost, L"Player 1: Infinite boost", ini.Get("infinite_boost", 0) != 0, L"Player 1's boost gauge stays full: dash as long as you like.");
-        Check(kCheatGod2, L"Player 2: God mode", ini.Get("god_mode_p2", 0) != 0, L"Split screen: player 2's armor never drops.");
-        Check(kCheatGauge2, L"Player 2: Infinite SP", ini.Get("infinite_sp_p2", 0) != 0, L"Split screen: player 2's SP gauge stays full.");
-        Check(kCheatBoost2, L"Player 2: Infinite boost", ini.Get("infinite_boost_p2", 0) != 0, L"Split screen: player 2's boost gauge stays full.");
-#endif
-        AddSection(L"Help", L"Updates, bug reports and your achievements.");
+        Check(kCheatFocus, L"Infinite focus", ini.Get("infinite_focus", 0) != 0, L"Your focus never runs out.");
+
+        AddSection(L"Help", L"INK_HELP", L"Updates, bug reports and your achievements.");
         Button(kCheckUpdates, L"Updates", L"Check", L"Looks for a new release on GitHub.");
         Button(kReportBug, L"Report a bug", L"Open", L"Gathers the logs and opens the bug report page.");
         Button(kAchievements, L"Achievements", L"Show", L"What you have unlocked so far.");
 
         afro::ui::Make(s_window, Kind::Help, kHelp, L"", afro::ui::kHelpX, afro::ui::kHelpY, afro::ui::kHelpW, afro::ui::kHelpH);
-        afro::ui::Make(s_window, Kind::Foot, kHandheld, L"Handheld preset", 66, 984, 296, 60,
+        afro::ui::Make(s_window, Kind::Foot, kHandheld, L"Handheld preset", 60, 982, 330, 66,
                       L"For handheld PCs (Ryzen Z1 Extreme and similar): 720p upscaled with AMD FSR, FXAA, 40 FPS, V-Sync on, shaders built before play.");
-        afro::ui::Make(s_window, Kind::Note, kUpdateText, L"", 384, 976, 1130, 36);
-        afro::ui::Make(s_window, Kind::Note, kStatus, L"", 384, 1016, 1130, 36);
-        afro::ui::Make(s_window, Kind::Play, kPlay, L"Play", 1530, 972, 320, 84, L"Saves your settings and starts Afro Samurai.");
+        afro::ui::Make(s_window, Kind::Note, kUpdateText, L"", 566, 984, 900, 34);
+        afro::ui::Make(s_window, Kind::Note, kStatus, L"", 566, 1020, 900, 34);
+        afro::ui::Make(s_window, Kind::Play, kPlay, L"Play", 1500, 964, 380, 100, L"Saves your settings and starts Afro Samurai.");
         for (int i = int(s_sections.size()); i-- > 0;)   // the sections come first for Tab and the arrow keys
             SetWindowPos(Item(kTabFirst + i), HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         ShowSection(0);
@@ -1752,23 +1516,13 @@ namespace
         pad.testText = kPadText;
         pad.tabEnter = VK_RIGHT;
         pad.lit = [] { return afro::ui::s_lit; };
-        pad.tab = [] { return Item(afro::customise::IsOpen() ? int(afro::customise::kThing) : kTabFirst + s_section); };
+        pad.tab = [] { return Item(kTabFirst + s_section); };
         pad.section = [](int by) {
-            if (afro::customise::IsOpen())
-            {
-                afro::customise::Turn(float(by) * 0.3f, 0);
-                return;
-            }
             const int count = int(s_sections.size());
             ShowSection((s_section + by + count) % count);
             SetFocus(Item(kTabFirst + s_section));
         };
         pad.play = [] {
-            if (afro::customise::IsOpen())
-            {
-                PostMessageW(s_window, WM_COMMAND, afro::customise::kSave, 0);
-                return;
-            }
             if (IsWindowEnabled(Item(kPlay)))
                 PostMessageW(s_window, WM_COMMAND, kPlay, 0);
         };
@@ -1790,12 +1544,9 @@ namespace
         switch (msg)
         {
         case WM_COMMAND:
-            if (afro::customise::Command(LOWORD(wp)))
-                return 0;
             switch (LOWORD(wp))
             {
             case kPlay: Play(); return 0;
-            case kEditor: OpenEditor(); return 0;
             case kTabFirst ... kTabFirst + 15: ShowSection(LOWORD(wp) - kTabFirst); return 0;
             case kHandheld:
                 // Handheld PCs (Ryzen Z1 Extreme class): 720p + FSR, FXAA, 40 FPS, shaders built first.
@@ -1872,13 +1623,7 @@ namespace
             }
             return 0;
         }
-        case WM_MOUSEWHEEL:
-            if (afro::customise::IsOpen())
-                afro::customise::Wheel(GET_WHEEL_DELTA_WPARAM(wp), { GET_X_LPARAM(lp), GET_Y_LPARAM(lp) });
-            return 0;
         case WM_CLOSE:
-            if (afro::customise::IsOpen() && !afro::customise::MayLeave())
-                return 0;
             SaveSettings();   // keep changes even without playing
             DestroyWindow(hwnd);
             return 0;
@@ -1972,8 +1717,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
                     ShowSection(_wtoi(argv[i + 2]));
                 if (i + 3 < argc && size_t(_wtoi(argv[i + 3])) < s_sections[size_t(s_section)].rows.size())   // ... <chosen row>
                     afro::ui::Light(s_sections[size_t(s_section)].rows[size_t(_wtoi(argv[i + 3]))]);
-                if (i + 4 < argc)   // ... the editor, showing this thing
-                    OpenEditor(_wtoi(argv[i + 4]));
                 UpdateWindow(s_window);
                 MSG pending;
                 for (int n = 0; n < 50 && PeekMessageW(&pending, nullptr, 0, 0, PM_REMOVE); n++)

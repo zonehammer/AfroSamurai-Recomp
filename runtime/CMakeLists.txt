@@ -65,6 +65,10 @@ else()
 endif()
 
 add_executable(AfroRecomp ${AFRO_RUNTIME_SOURCES} ${AFRO_STUBS_CPP})
+# The F1 menu's pictures and the splash, inside the program (menu_art.cpp).
+file(GLOB AFRO_ART_FILES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/launcher/art/*.png ${CMAKE_SOURCE_DIR}/launcher/splash.jpg)
+set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/src/menu_art.cpp PROPERTIES
+                            COMPILE_DEFINITIONS "AFRO_ART_DIR=\"${CMAKE_SOURCE_DIR}/launcher\"" OBJECT_DEPENDS "${AFRO_ART_FILES}")
 if(WIN32)
     # The game's icon (launcher/game.ico): the exe and its window (Xenia loads MAINICON).
     target_sources(AfroRecomp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/afrorecomp.rc)

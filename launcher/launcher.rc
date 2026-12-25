@@ -10,6 +10,21 @@ CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "launcher.manifest"
 1 ICON "game.ico"
 #endif
 
+// The pictures behind the launcher's page (tools/make_menu_art.py).
+#if !defined(AFRO_VI_SETUP)
+ART_PAGE RCDATA "art/page.png"
+ART_BOX RCDATA "art/box.png"
+ART_BAR RCDATA "art/bar.png"
+ART_STROKE RCDATA "art/stroke.png"
+INK_GENERAL RCDATA "art/ink_general.png"
+INK_DISPLAY RCDATA "art/ink_display.png"
+INK_GRAPHICS RCDATA "art/ink_graphics.png"
+INK_PERFORMANCE RCDATA "art/ink_performance.png"
+INK_CONTROLS RCDATA "art/ink_controls.png"
+INK_CHEATS RCDATA "art/ink_cheats.png"
+INK_HELP RCDATA "art/ink_help.png"
+#endif
+
 // Version info (Properties > Details): one .rc serves both the launcher and setup.
 #if defined(AFRO_VI_SETUP)
 #define AFRO_VI_DESCRIPTION "Afro Samurai Recompiled Setup"
