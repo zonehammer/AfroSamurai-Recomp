@@ -5,7 +5,7 @@
 <p align="center">A native Windows port of <b>Afro Samurai</b> (Xbox 360), built from your own disc.</p>
 
 <p align="center">
-  <a href="https://github.com/zonehammer/AfroSamurai-Recomp/releases/latest"><img src="https://img.shields.io/github/v/release/zonehammer/AfroSamurai-Recomp?label=release&color=2f7f9f" alt="Latest release"></a>
+  <a href="https://github.com/zonehammer/AfroSamurai-Recomp/releases/latest"><img src="https://img.shields.io/github/v/release/zonehammer/AfroSamurai-Recomp?label=release&color=b3121d" alt="Latest release"></a>
   <a href="https://github.com/zonehammer/AfroSamurai-Recomp/actions/workflows/windows.yml"><img src="https://img.shields.io/github/actions/workflow/status/zonehammer/AfroSamurai-Recomp/windows.yml?branch=main&label=build" alt="Build status"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-3c3c40" alt="Windows 10 and 11">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-8a929c" alt="MIT licence"></a>
@@ -30,14 +30,14 @@ The launcher:
 | | |
 |:---:|:---:|
 | <img src="docs/screenshots/launcher-general.jpg" alt="Launcher, General page"> | <img src="docs/screenshots/launcher-display.jpg" alt="Launcher, Display page"> |
-| <img src="docs/screenshots/launcher-performance.jpg" alt="Launcher, Performance page"> | <img src="docs/screenshots/launcher-controls.jpg" alt="Launcher, Controls page"> |
-| <img src="docs/screenshots/launcher-customise.jpg" alt="Launcher, Customise page"> | <img src="docs/screenshots/launcher-editor.jpg" alt="The character and weapon editor"> |
+| <img src="docs/screenshots/launcher-graphics.jpg" alt="Launcher, Graphics page"> | <img src="docs/screenshots/launcher-controls.jpg" alt="Launcher, Controls page"> |
 
-The F1 menu over the running game, and the first fight:
+The F1 menu over the running game, and the first level:
 
 | | |
 |:---:|:---:|
-| <img src="docs/screenshots/f1-menu.jpg" alt="The F1 menu over the game"> | <img src="docs/screenshots/gameplay.jpg" alt="The first fight in Volcanic Dale"> |
+| <img src="docs/screenshots/f1-menu.jpg" alt="The F1 menu over the game"> | <img src="docs/screenshots/gameplay.jpg" alt="The first fight"> |
+| <img src="docs/screenshots/prompts.jpg" alt="Mouse and keyboard prompts in the tutorial"> | <img src="docs/screenshots/cutscene.jpg" alt="A scene in the first level"> |
 
 ## Features
 
@@ -45,28 +45,31 @@ The F1 menu over the running game, and the first fight:
 |---|---|
 | **Frame rate** | 60 by default; 30 (the game's own), 40, 120 and up to your monitor's rate, at the right game speed |
 | **Resolution** | 720p, 1440p or 4K |
-| **Field of view** | 60 to 110 degrees (the game's own is 90), changes straight away; cutscenes keep their framing |
+| **Field of view** | 60 to 110 degrees (the game's own is 83), changes straight away; cutscenes keep their framing |
 | **V-Sync and pacing** | Each frame is shown for the same number of screen refreshes when the frame rate divides evenly into your monitor's |
 | **Handheld preset** | One button: 720p with upscaling at an even 40 FPS |
 | **Mouse aim** | The mouse turns the camera directly, not through a pretend stick; play with WASD or your own key bindings |
-| **Button prompts** | A B X Y, PlayStation or keyboard / mouse in the game's own menus, tips and HUD; they follow what you are using, or you pick |
-| **Game effects** | Strength of the game's motion blur, bloom and colour filter, from none to as designed |
+| **Button prompts** | A B X Y, PlayStation or keyboard / mouse, drawn in the style of the game's own buttons, in its menus, tutorials and techniques list; they follow what you are using, or you pick |
+| **Game effects** | Strength of the game's bloom, depth of field and camera shake, from none to as designed |
 | **Picture** | FXAA and SMAA, AMD FSR and CAS, NVIDIA NIS, 16x texture filtering, brightness, contrast, gamma, colour and screen filters |
 | **Controls** | Controllers with adjustable stick dead zones, vibration, and a controller test |
-| **Character and weapon editor** | Colour Ayumi's hair, skin, eyes and outfits, Zero, Michelle, every sword and every rifle; paint on them or put your own pictures on, in 3D, in the launcher |
-| **Outfits and swords** | Wear any of Ayumi's costumes, or play the story as Zero or Michelle, and give her swords the look of any others |
-| **Cheats** | God mode, one-hit kills, infinite rage (cast unlocked spells as often as you like), infinite ammo, infinite heal points and instant time rewind, all off unless you turn them on |
+| **Cheats** | God mode, one-hit kills and infinite focus, all off unless you turn them on |
+| **Fixes** | Voices no longer fall silent in some cutscenes; an enemy in the first level that could get stuck and block the way is let go |
 | **Launcher and F1 menu** | In the game's own style; both work with a controller (Back + Start opens the F1 menu) |
 | **Saves** | Backed up when you start the game |
-| **Languages** | English, German, French, Spanish and Italian |
+| **Languages** | English, French, Spanish and Italian (what the European disc has) |
 
 ## Status
 
-**First release.** It starts, plays, loads and saves, and the first chapter and part of the second have been
-played at 120 FPS without a crash. Nobody has played it from start to finish yet, so please
+**First release.** It starts, plays, loads and saves. Every level has been started and its opening played, and
+several first fights at 60 FPS. Nobody has played it from start to finish yet, so please
 [report](https://github.com/zonehammer/AfroSamurai-Recomp/issues) what you find.
 
-Not tested yet: the later chapters, the online Outbreak mode, handheld PCs and Linux.
+Not tested yet: whole levels and the bosses, very long sessions, handheld PCs and Linux. In another
+recompilation of this game an enemy in Lowdown East Pass was reported to stay standing at 60 FPS; if that
+happens to you, choose 30 FPS for that part and tell us.
+
+Only the European disc (English, French, Spanish, Italian) is supported.
 
 ## What's new
 
@@ -74,8 +77,8 @@ Not tested yet: the later chapters, the online Outbreak mode, handheld PCs and L
 
 ## Installing (Windows 10/11, 64-bit)
 
-You need your own Afro Samurai disc image, or the folder of an already extracted disc, and about 12 GB of free space
-(the extracted disc takes 5 GB of it), besides the disc image itself.
+You need your own Afro Samurai disc image, or the folder of an already extracted disc, and about 10 GB of free space
+(the extracted disc takes 3.5 GB of it), besides the disc image itself.
 
 1. Download **AfroSetup.exe** from the
    [latest release](https://github.com/zonehammer/AfroSamurai-Recomp/releases/latest).
@@ -127,6 +130,8 @@ for x64, then run on a small runtime that plays the part of the console.
 - [XenonRecomp](https://github.com/hedge-dev/XenonRecomp) (hedge-dev): the recompiler.
 - [Xenia Canary](https://github.com/xenia-canary/xenia-canary): the resolve readback /
   downscale and the reference for host occlusion queries.
+- [LomoXSoft's Afro Samurai recompilation](https://github.com/LomoXSoft/AfroSamuraiRecomp): found the causes of the silent
+  cutscene voices, the black frames and the enemy that gets stuck. The fixes here are our own code.
 - [FNC Reborn](https://github.com/whompay/FNCReborn): fixes carried over from Fight Night
   (vector multiply-add rounding, EDRAM ranges).
 - [Xenia](https://github.com/xenia-project/xenia): GPU and audio emulation, and the
@@ -135,6 +140,7 @@ for x64, then run on a small runtime that plays the part of the console.
   [FFmpeg](https://ffmpeg.org/), [NVIDIA Image Scaling](https://github.com/NVIDIAGameWorks/NVIDIAImageScaling).
 
 It is built on the runtime, launcher and tools of the earlier recomps:
+[Blades of Time](https://github.com/zonehammer/BladesOfTime-Recomp),
 [Viking: Battle for Asgard](https://github.com/zonehammer/VickingsBFA-Recomp),
 [Quantum Theory](https://github.com/zonehammer/QuantumTheory-Recomp),
 [Dynasty Warriors: Gundam 3](https://github.com/zonehammer/DWGundam3-Recomp),
@@ -149,7 +155,7 @@ It is built on the runtime, launcher and tools of the earlier recomps:
 ## Legal
 
 The project's own code is released under the [MIT licence](LICENSE); the third-party projects keep their own
-licences. It contains no game code or assets, and the icon, launcher background and banner aren't taken from the
-game's files. It is intended for people who own a legitimate copy of Afro Samurai. It is not
+licences. It contains no game code or assets, and the icon, launcher background, splash picture and banner aren't taken from the
+game's files (they are AI-generated). It is intended for people who own a legitimate copy of Afro Samurai. It is not
 affiliated with or endorsed by the game's developer or publisher. Afro Samurai is a trademark of its
 respective owner.

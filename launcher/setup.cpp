@@ -516,7 +516,7 @@ namespace
                 Fail(L"Choose your Afro Samurai disc image (.iso) or extracted disc folder first.");
             ULARGE_INTEGER freeBytes{};
             GetDiskFreeSpaceExW(root.c_str(), &freeBytes, nullptr, nullptr);
-            uint64_t need = (haveGame ? 5ull : 12ull) << 30;
+            uint64_t need = (haveGame ? 5ull : 10ull) << 30;
             if (s_headless && freeBytes.QuadPart && freeBytes.QuadPart < need)
                 Log(L"Only " + std::to_wstring(freeBytes.QuadPart >> 30) + L" GB free on this drive; about " +
                     std::to_wstring(need >> 30) + L" GB is needed. Trying anyway.");
@@ -748,8 +748,8 @@ namespace
     {
         bool folder = FromFolder();
         SetWindowTextW(Item(kSourceNote), folder
-                           ? L"The folder with default.xex and the media folder (from extract-xiso, Xenia, etc.). It's copied."
-                           : L"A dump of your own disc of Afro Samurai (2012).");
+                           ? L"The folder with default.xex and the xbox2 folder (from extract-xiso, Xenia, etc.). It's copied."
+                           : L"A dump of your own disc of Afro Samurai (2009).");
         EnableWindow(Item(kDeleteIso), !folder && !s_busy);
         if (folder)
             SendMessageW(Item(kDeleteIso), BM_SETCHECK, BST_UNCHECKED, 0);
@@ -765,7 +765,7 @@ namespace
         ULARGE_INTEGER freeBytes{};
         std::wstring text;
         if (!dir.empty() && GetDiskFreeSpaceExW(dir.c_str(), &freeBytes, nullptr, nullptr))
-            text = afro::maintenance::Size(freeBytes.QuadPart) + L" free on that drive; about 12 GB is needed (5 GB once "
+            text = afro::maintenance::Size(freeBytes.QuadPart) + L" free on that drive; about 10 GB is needed (5 GB once "
                                                                  L"the disc is extracted).";
         SetWindowTextW(Item(kFree), text.c_str());
     }

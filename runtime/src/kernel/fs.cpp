@@ -306,7 +306,7 @@ namespace
         bool movie = false;     // a movie file (.bik, .vp6) is open
         std::string music;      // one of the game's music streams (mu_*.xma): its name
         bool textureCache = false;   // Fracture's B.Texture.cache (keyboard prompts)
-        std::string gameText;        // Viking's GLOBALS.TXT as the game is to read it (afro_text.cpp)
+        std::string gameText;        // a text file as the game is to read it (afro_text.cpp)
 
         std::string guestPath;
         fs::path hostPath;

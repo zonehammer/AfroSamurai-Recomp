@@ -19,6 +19,9 @@
 #include <mutex>
 #include <string>
 
+PPC_EXTERN_FUNC(sub_8281BC78);   // alloc
+PPC_EXTERN_FUNC(sub_8224E108);   // free
+
 namespace
 {
     struct Change { const char* from; const char* to; };

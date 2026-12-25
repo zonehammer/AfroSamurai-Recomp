@@ -62,11 +62,11 @@ PPC_FUNC(sub_827E4930)
 {
     const uint32_t ai = ctx.r3.u32;
     __imp__sub_827E4930(ctx, base);
-    if (!s_courtyard)
+    // For tests: this much is taken off every enemy's height, in every level.
+    static const float s_test = std::getenv("AFRO_TEST_WAYPOINT") ? float(std::atof(std::getenv("AFRO_TEST_WAYPOINT"))) : 0.0f;
+    if (!s_courtyard && s_test == 0.0f)
         return;
     static const bool s_off = std::getenv("AFRO_NO_WAYPOINT_FIX") != nullptr;
-    // For tests: this much is taken off every enemy's height.
-    static const float s_test = std::getenv("AFRO_TEST_WAYPOINT") ? float(std::atof(std::getenv("AFRO_TEST_WAYPOINT"))) : 0.0f;
     static std::mutex s_lock;
     static std::unordered_map<uint32_t, Still> s_still;
     if (s_off)
@@ -82,6 +82,12 @@ PPC_FUNC(sub_827E4930)
     }
     const float x = LoadF(base, character + 0x260), y = LoadF(base, character + 0x264), z = LoadF(base, character + 0x268);
     const float below = LoadF(base, waypoint + 0x74) - y + s_test;
+    static bool s_said = false;
+    if (!s_said)
+    {
+        s_said = true;
+        afro::Log("Waypoints: watching the first enemy on its way to a waypoint (%.1f above it)", -below);
+    }
     const auto now = std::chrono::steady_clock::now();
     Still& s = s_still[ai];
     // Not called while the game is paused: a gap counts as no time.
