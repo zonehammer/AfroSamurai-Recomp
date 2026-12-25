@@ -7,6 +7,7 @@
 // --hdd   writable folder for save data and cache. Default: <game>/../hdd
 // --log   log file. Default: afro.log in the current folder.
 #include "afro_version.h"
+#include "afro_custom.h"
 #include <cstdlib>
 #include "kernel/fs.h"
 #include "kernel/init.h"
@@ -215,6 +216,7 @@ int main(int argc, char** argv)
         music::Start();
     afro::ini_override::Prepare(gameDir, hddDir);
     InitFileSystem(gameDir, hddDir);
+    afro::custom::Load(hddDir);
     achievements::Load(hddDir);
     if (options::ShaderCache())
         renderer::SetShaderCacheRoot((hddDir / "shaders").string());

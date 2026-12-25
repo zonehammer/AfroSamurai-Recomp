@@ -23328,7 +23328,7 @@ index 901d45925..3c4457187 100644
      return true;
    }
 diff --git a/src/xenia/gpu/d3d12/d3d12_texture_cache.cc b/src/xenia/gpu/d3d12/d3d12_texture_cache.cc
-index b96c200b9..987fa35c5 100644
+index b96c200b9..395277242 100644
 --- a/src/xenia/gpu/d3d12/d3d12_texture_cache.cc
 +++ b/src/xenia/gpu/d3d12/d3d12_texture_cache.cc
 @@ -10,6 +10,7 @@
@@ -23475,7 +23475,7 @@ index b96c200b9..987fa35c5 100644
    texture->MarkAsUsed();
    // The swap texture is likely to be used only for the presentation compute
    // shader, and not during emulation, where it'd be NON_PIXEL_SHADER_RESOURCE |
-@@ -1548,6 +1654,17 @@ uint32_t D3D12TextureCache::GetMaxHostTextureDepthOrArraySize(
+@@ -1548,6 +1654,52 @@ uint32_t D3D12TextureCache::GetMaxHostTextureDepthOrArraySize(
    }
  }
  
@@ -23490,15 +23490,7 @@ index b96c200b9..987fa35c5 100644
 +  return key.format == xenos::TextureFormat::k_8_8_8_8 ? texels : texels / 4;
 +}
 +
- std::unique_ptr<TextureCache::Texture> D3D12TextureCache::CreateTexture(
-     TextureKey key) {
-   D3D12_RESOURCE_DESC desc;
-@@ -1570,6 +1687,42 @@ std::unique_ptr<TextureCache::Texture> D3D12TextureCache::CreateTexture(
-     desc.Width *= draw_resolution_scale_x();
-     desc.Height *= draw_resolution_scale_y();
-   }
-+  // AFRO: an HD replacement (button icons) - RGBA8, larger.
-+  uint32_t afro_hd_scale = 0;
++uint32_t D3D12TextureCache::AfroReplacementScale(TextureKey key) {
 +  if (afro_texture_replace && !key.scaled_resolve &&
 +      key.dimension == xenos::DataDimension::k2DOrStacked &&
 +      key.GetDepthOrArraySize() == 1 &&
@@ -23526,17 +23518,31 @@ index b96c200b9..987fa35c5 100644
 +                                     key.GetHeight(), key.tiled != 0,
 +                                     uint32_t(key.endianness), pitch_blocks,
 +                                     data, scale, nullptr) &&
-+        scale >= 2 && scale <= 8) {
-+      afro_hd_scale = scale;
-+      desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-+      desc.Width *= scale;
-+      desc.Height *= scale;
++        scale >= 1 && scale <= 8) {
++      return scale;
 +    }
++  }
++  return 0;
++}
++
+ std::unique_ptr<TextureCache::Texture> D3D12TextureCache::CreateTexture(
+     TextureKey key) {
+   D3D12_RESOURCE_DESC desc;
+@@ -1570,6 +1722,13 @@ std::unique_ptr<TextureCache::Texture> D3D12TextureCache::CreateTexture(
+     desc.Width *= draw_resolution_scale_x();
+     desc.Height *= draw_resolution_scale_y();
+   }
++  // AFRO: an HD replacement (button icons, the edited look) - RGBA8, larger.
++  uint32_t afro_hd_scale = AfroReplacementScale(key);
++  if (afro_hd_scale) {
++    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
++    desc.Width *= afro_hd_scale;
++    desc.Height *= afro_hd_scale;
 +  }
    desc.DepthOrArraySize = key.GetDepthOrArraySize();
    desc.MipLevels = key.mip_max_level + 1;
    desc.SampleDesc.Count = 1;
-@@ -1590,14 +1743,122 @@ std::unique_ptr<TextureCache::Texture> D3D12TextureCache::CreateTexture(
+@@ -1590,14 +1749,122 @@ std::unique_ptr<TextureCache::Texture> D3D12TextureCache::CreateTexture(
            IID_PPV_ARGS(&resource)))) {
      return nullptr;
    }
@@ -23661,7 +23667,7 @@ index b96c200b9..987fa35c5 100644
    TextureKey texture_key = d3d12_texture.key();
  
    DeferredCommandList& command_list =
-@@ -1644,6 +1905,59 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
+@@ -1644,6 +1911,59 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
    uint32_t texture_resolution_scale_y =
        texture_resolution_scaled ? draw_resolution_scale_y() : 1;
  
@@ -23721,7 +23727,7 @@ index b96c200b9..987fa35c5 100644
    // The loop counter can mean two things depending on whether the packed mip
    // tail is stored as mip 0, because in this case, it would be ambiguous since
    // both the base and the mips would be on "level 0", but stored in separate
-@@ -1721,6 +2035,11 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
+@@ -1721,6 +2041,11 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
      level_host_slice_layout.Footprint.Width = xe::round_up(
          level_host_slice_layout.Footprint.Width * texture_resolution_scale_x,
          UINT(host_block_width));
@@ -23733,7 +23739,7 @@ index b96c200b9..987fa35c5 100644
      level_host_slice_layout.Footprint.Height = xe::round_up(
          level_host_slice_layout.Footprint.Height * texture_resolution_scale_y,
          UINT(host_block_height));
-@@ -1849,6 +2168,15 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
+@@ -1849,6 +2174,15 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
                                      block_height * texture_resolution_scale_y;
      load_constants.size_blocks[2] = level_depth;
      load_constants.height_texels = level_height;
@@ -23749,7 +23755,7 @@ index b96c200b9..987fa35c5 100644
  
      uint32_t group_count_x =
          (load_constants.size_blocks[0] +
-@@ -1946,8 +2274,14 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
+@@ -1946,8 +2280,14 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
      } else {
        source_box_ptr = nullptr;
      }
@@ -23765,7 +23771,7 @@ index b96c200b9..987fa35c5 100644
                                          &location_source, source_box_ptr);
        location_dest.SubresourceIndex += texture_level_count;
        location_source.PlacedFootprint.Offset += host_slice_size;
-@@ -1956,6 +2290,12 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
+@@ -1956,6 +2296,12 @@ bool D3D12TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture,
  
    command_processor_.ReleaseScratchGPUBuffer(copy_buffer, copy_buffer_state);
  
@@ -23778,7 +23784,7 @@ index b96c200b9..987fa35c5 100644
    return true;
  }
  
-@@ -2031,6 +2371,10 @@ uint32_t D3D12TextureCache::FindOrCreateTextureDescriptor(
+@@ -2031,6 +2377,10 @@ uint32_t D3D12TextureCache::FindOrCreateTextureDescriptor(
    } else {
      desc.Format = GetDXGIUnormFormat(texture_key);
    }
@@ -23790,7 +23796,7 @@ index b96c200b9..987fa35c5 100644
      unsupported_format_features_used_[uint32_t(format)] |=
          is_signed ? kUnsupportedSnormBit : kUnsupportedUnormBit;
 diff --git a/src/xenia/gpu/d3d12/d3d12_texture_cache.h b/src/xenia/gpu/d3d12/d3d12_texture_cache.h
-index 0f9ffa650..ba154e993 100644
+index 0f9ffa650..5aa4ebc70 100644
 --- a/src/xenia/gpu/d3d12/d3d12_texture_cache.h
 +++ b/src/xenia/gpu/d3d12/d3d12_texture_cache.h
 @@ -144,6 +144,16 @@ class D3D12TextureCache final : public TextureCache {
@@ -23822,11 +23828,16 @@ index 0f9ffa650..ba154e993 100644
  
   protected:
    bool IsSignedVersionSeparateForFormat(TextureKey key) const override;
-@@ -170,6 +185,7 @@ class D3D12TextureCache final : public TextureCache {
+@@ -170,6 +185,12 @@ class D3D12TextureCache final : public TextureCache {
    std::unique_ptr<Texture> CreateTexture(TextureKey key) override;
  
    // This binds pipelines, allocates descriptors, and copies!
 +  bool AfroLoadHdTexture(Texture& texture);
++  // How many times larger the replacement is, 0 if there is none.
++  uint32_t AfroReplacementScale(TextureKey key);
++  bool AfroWantsReplacement(TextureKey key) override {
++    return AfroReplacementScale(key) != 0;
++  }
    bool LoadTextureDataFromResidentMemoryImpl(Texture& texture, bool load_base,
                                               bool load_mips) override;
  
@@ -25264,7 +25275,7 @@ index e0fd8440d..15115f823 100644
                                    builder_->makeUintConstant(6)));
          {
 diff --git a/src/xenia/gpu/texture_cache.cc b/src/xenia/gpu/texture_cache.cc
-index 46820e2bb..c702a5016 100644
+index 46820e2bb..6cdca79b5 100644
 --- a/src/xenia/gpu/texture_cache.cc
 +++ b/src/xenia/gpu/texture_cache.cc
 @@ -11,7 +11,14 @@
@@ -25299,7 +25310,22 @@ index 46820e2bb..c702a5016 100644
  const TextureCache::LoadShaderInfo
      TextureCache::load_shader_info_[kLoadShaderCount] = {
          {1, 4},   // k8bpb
-@@ -236,8 +253,33 @@ void TextureCache::MarkRangeAsResolved(uint32_t start_unscaled,
+@@ -203,6 +220,14 @@ void TextureCache::CompletedSubmissionUpdated(
+       ResetTextureBindings();
+     }
+     // Remove the texture from the map and destroy it via its unique_ptr.
++    auto afro_retired_it =
++        std::find_if(afro_retired_textures_.begin(),
++                     afro_retired_textures_.end(),
++                     [&](const auto& retired) { return retired.get() == texture; });
++    if (afro_retired_it != afro_retired_textures_.end()) {
++      afro_retired_textures_.erase(afro_retired_it);
++      continue;
++    }
+     auto found_texture_it = textures_.find(texture->key());
+     assert_true(found_texture_it != textures_.end());
+     if (found_texture_it != textures_.end()) {
+@@ -236,8 +261,33 @@ void TextureCache::MarkRangeAsResolved(uint32_t start_unscaled,
    }
    start_unscaled &= 0x1FFFFFFF;
    length_unscaled = std::min(length_unscaled, 0x20000000 - start_unscaled);
@@ -25333,7 +25359,7 @@ index 46820e2bb..c702a5016 100644
      uint32_t page_first = start_unscaled >> 12;
      uint32_t page_last = (start_unscaled + length_unscaled - 1) >> 12;
      uint32_t block_first = page_first >> 5;
-@@ -261,6 +303,28 @@ void TextureCache::MarkRangeAsResolved(uint32_t start_unscaled,
+@@ -261,6 +311,28 @@ void TextureCache::MarkRangeAsResolved(uint32_t start_unscaled,
    shared_memory().RangeWrittenByGpu(start_unscaled, length_unscaled);
  }
  
@@ -25362,7 +25388,7 @@ index 46820e2bb..c702a5016 100644
  uint32_t TextureCache::GuestToHostSwizzle(uint32_t guest_swizzle,
                                            uint32_t host_format_swizzle) {
    uint32_t host_swizzle = 0;
-@@ -283,6 +347,15 @@ uint32_t TextureCache::GuestToHostSwizzle(uint32_t guest_swizzle,
+@@ -283,6 +355,15 @@ uint32_t TextureCache::GuestToHostSwizzle(uint32_t guest_swizzle,
  void TextureCache::RequestTextures(uint32_t used_texture_mask) {
    const auto& regs = register_file();
  
@@ -25378,7 +25404,7 @@ index 46820e2bb..c702a5016 100644
    if (texture_became_outdated_.exchange(false, std::memory_order_acquire)) {
      // A texture has become outdated - make sure whether textures are outdated
      // is rechecked in this draw and in subsequent ones to reload the new data
-@@ -527,6 +600,16 @@ void TextureCache::Texture::WatchCallback(
+@@ -527,6 +608,16 @@ void TextureCache::Texture::WatchCallback(
    }
  }
  
@@ -25395,7 +25421,15 @@ index 46820e2bb..c702a5016 100644
  void TextureCache::WatchCallback(
      const std::unique_lock<std::recursive_mutex>& global_lock, void* context,
      void* data, uint64_t argument, bool invalidated_by_gpu) {
-@@ -558,6 +641,55 @@ TextureCache::Texture* TextureCache::FindOrCreateTexture(TextureKey key) {
+@@ -539,6 +630,7 @@ void TextureCache::WatchCallback(
+ void TextureCache::DestroyAllTextures(bool from_destructor) {
+   ResetTextureBindings(from_destructor);
+   textures_.clear();
++  afro_retired_textures_.clear();
+   COUNT_profile_set("gpu/texture_cache/textures", 0);
+ }
+ 
+@@ -558,6 +650,55 @@ TextureCache::Texture* TextureCache::FindOrCreateTexture(TextureKey key) {
               scaled_resolve_guest_layout.mips_total_extent_bytes))) {
        key.scaled_resolve = 1;
      }
@@ -25451,7 +25485,33 @@ index 46820e2bb..c702a5016 100644
    }
  
    uint32_t host_width = key.GetWidth();
-@@ -675,6 +807,65 @@ bool TextureCache::LoadTextureData(Texture& texture) {
+@@ -584,7 +725,24 @@ TextureCache::Texture* TextureCache::FindOrCreateTexture(TextureKey key) {
+   // previously 0, now not 0, to save memory - common case in streaming.
+   auto found_texture_it = textures_.find(key);
+   if (found_texture_it != textures_.end()) {
+-    return found_texture_it->second.get();
++    Texture* found = found_texture_it->second.get();
++    // AFRO: new data at an address seen before may be a texture that is to be
++    // replaced (another level's, for instance), which needs a host texture of
++    // another kind. The old one is kept until it isn't used anymore.
++    bool replace = false;
++    if (!found->afro_hd_scale) {
++      bool outdated;
++      {
++        auto global_lock = global_critical_region_.Acquire();
++        outdated = found->base_outdated(global_lock);
++      }
++      replace = outdated && AfroWantsReplacement(key);
++    }
++    if (!replace) {
++      return found;
++    }
++    afro_retired_textures_.push_back(std::move(found_texture_it->second));
++    textures_.erase(found_texture_it);
+   }
+ 
+   // Create the texture and add it to the map.
+@@ -675,6 +833,65 @@ bool TextureCache::LoadTextureData(Texture& texture) {
  
    texture.LogAction("Loaded");
  
@@ -25517,7 +25577,7 @@ index 46820e2bb..c702a5016 100644
    return true;
  }
  
-@@ -867,6 +1058,59 @@ void TextureCache::ScaledResolveGlobalWatchCallback(
+@@ -867,6 +1084,59 @@ void TextureCache::ScaledResolveGlobalWatchCallback(
      // Resolves themselves do exactly the opposite of what this should do.
      return;
    }
@@ -25578,7 +25638,7 @@ index 46820e2bb..c702a5016 100644
    // invalidated by their shared memory watches.
    uint32_t resolve_page_first = address_first >> 12;
 diff --git a/src/xenia/gpu/texture_cache.h b/src/xenia/gpu/texture_cache.h
-index c892eee32..c4acaafce 100644
+index c892eee32..12c0f9ed4 100644
 --- a/src/xenia/gpu/texture_cache.h
 +++ b/src/xenia/gpu/texture_cache.h
 @@ -16,6 +16,7 @@
@@ -25662,10 +25722,13 @@ index c892eee32..c4acaafce 100644
     protected:
      explicit Texture(TextureCache& texture_cache, const TextureKey& key);
  
-@@ -551,6 +590,17 @@ class TextureCache {
+@@ -550,6 +589,19 @@ class TextureCache {
+   // Called when something in a texture binding is changed for the
    // implementation to update the internal dependencies of the binding.
    virtual void UpdateTextureBindingsImpl(uint32_t fetch_constant_mask) {}
- 
++  // AFRO: whether what is in memory now is to be replaced by a texture of ours.
++  virtual bool AfroWantsReplacement(TextureKey key) { return false; }
++
 +#if XE_WET_RUNTIME
 + private:
 +  struct FrResolveRange {
@@ -25676,11 +25739,10 @@ index c892eee32..c4acaafce 100644
 +  FrResolveRange afro_resolve_log_[kWetResolveLogSize] = {};
 +  uint64_t afro_resolve_seq_ = 0;
 +#endif
-+
+ 
   private:
    void UpdateTexturesTotalHostMemoryUsage(uint64_t add, uint64_t subtract);
- 
-@@ -594,6 +644,26 @@ class TextureCache {
+@@ -594,8 +646,30 @@ class TextureCache {
    uint64_t current_submission_index_ = 0;
    uint64_t current_submission_time_ = 0;
  
@@ -25706,6 +25768,10 @@ index c892eee32..c4acaafce 100644
 +#endif
    std::unordered_map<TextureKey, std::unique_ptr<Texture>, TextureKey::Hasher>
        textures_;
++  // AFRO: textures that others have taken the place of (FindOrCreateTexture).
++  std::vector<std::unique_ptr<Texture>> afro_retired_textures_;
+ 
+   uint64_t textures_total_host_memory_usage_ = 0;
  
 diff --git a/src/xenia/gpu/vulkan/vulkan_command_processor.cc b/src/xenia/gpu/vulkan/vulkan_command_processor.cc
 index 7df306c12..a1608f3aa 100644

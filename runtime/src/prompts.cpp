@@ -19,6 +19,7 @@
 // art, PlayStation art for a PlayStation controller, Xbox for any other), 1 = Xbox, 2 = PlayStation, 3 = keyboard / mouse
 // (each button shows the key or mouse button it is bound to).
 #include "game.h"
+#include "afro_custom.h"
 #include "input.h"
 #include "keybinds.h"
 #include "log.h"
@@ -787,6 +788,8 @@ namespace afro::prompts
                         const uint8_t* data, uint32_t& scale, std::vector<uint8_t>* rgba)
     {
 #if GAME_AFRO
+        if (custom::Replace(format, w, h, tiled, pitch, data, scale, rgba))
+            return true;
         return ButtonTexture(format, w, h, tiled, endian, pitch, data, scale, rgba);
 #endif
 #if GAME_QT

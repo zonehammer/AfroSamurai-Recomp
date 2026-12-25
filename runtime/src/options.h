@@ -74,6 +74,9 @@ namespace afro::options
     void SetAfroEffects(int bloom, int dof, int shake);
     bool OneHitKills();
     void SetOneHitKills(bool v);
+    // Afro Samurai: the look made in the launcher (afro_custom.cpp), on.
+    bool CustomLook();
+    void SetCustomLook(bool v);
     bool InfiniteTequila();
     void SetInfiniteTequila(bool v);
     bool FastBombs();
