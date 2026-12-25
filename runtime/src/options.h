@@ -76,6 +76,10 @@ namespace afro::options
     int Bloom();
     int ColourEffects();
     void SetGameEffects(int blur, int bloom, int colours);
+    // Afro Samurai: how strong the game's own effects are, 0 to 100 (100 = as designed; afro_cheats.cpp).
+    int DofStrength();
+    int ShakeStrength();
+    void SetAfroEffects(int bloom, int dof, int shake);
     // Afro Samurai's Customise page (afro_custom.cpp, afro_data.cpp).
     bool OwnColours();         // next start
     void SetOwnColours(bool v);
@@ -95,7 +99,7 @@ namespace afro::options
     void SetEffects30(bool v);
     // Fracture camera field of view in degrees: the game's Graphics.FOV setting (65 = its own).
     int CameraFov();
-    constexpr int kGameCameraFov = GAME_DWG3 ? 59 : GAME_VBFA ? 86 : GAME_QT ? 81 : GAME_LP2 ? 73 : GAME_JWSH ? 90 : GAME_FR ? 52 : GAME_BLADES ? 90 : 65;
+    constexpr int kGameCameraFov = GAME_DWG3 ? 59 : GAME_VBFA ? 86 : GAME_QT ? 81 : GAME_LP2 ? 73 : GAME_JWSH ? 90 : GAME_FR ? 52 : GAME_BLADES ? 90 : GAME_AFRO ? 83 : 65;
     constexpr int kMinCameraFov = GAME_LP2 || GAME_QT || GAME_VBFA || GAME_BLADES || GAME_AFRO ? 60 : 50, kMaxCameraFov = GAME_JWSH ? 160 : 110;
     void SetCameraFov(int v);
     // Quantum Theory, in percent of the game's own: how much is seen while aiming

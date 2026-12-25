@@ -185,6 +185,10 @@ namespace afro
                         step.kind = part[0] == "CHEATS" ? Kind::Cheats : part[0] == "HURT" ? Kind::Hurt : part[0] == "SPEND" ? Kind::Spend : Kind::Gauge,
                         step.trigger = std::atoi(part[1].c_str()), ok = true;
 #endif
+#if GAME_AFRO
+                    else if (part[0] == "CHEATS" && part.size() == 2)   // 1 god mode, 2 one-hit kills, 4 focus
+                        step.kind = Kind::Cheats, step.trigger = std::atoi(part[1].c_str()), ok = true;
+#endif
                     else if (part[0] == "MOUSE" && part.size() == 3)
                         step.kind = Kind::Mouse, step.mouseX = std::atoi(part[1].c_str()),
                         step.mouseY = std::atoi(part[2].c_str()), ok = true;
@@ -277,6 +281,14 @@ namespace afro
                             options::SetFps(st.trigger);
                         if (st.kind == Kind::Fov)
                             options::SetCameraFov(st.trigger);
+#if GAME_AFRO
+                        if (st.kind == Kind::Cheats)
+                        {
+                            options::SetGodMode(st.trigger & 1);
+                            options::SetOneHitKills(st.trigger & 2);
+                            options::SetInfiniteGauge(st.trigger & 4);
+                        }
+#endif
 #if GAME_LP2
                         if (st.kind == Kind::Cheats)
                         {

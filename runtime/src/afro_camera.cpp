@@ -1,0 +1,150 @@
+// Afro Samurai: the play camera - field of view and the mouse turning it 1:1.
+//
+// sub_827B9C58 (camera, f1 = seconds) is the camera behind Afro: +276 is its turn and +280 its
+// tilt in radians, +436 the tilt it goes back to. It turns
+// itself behind Afro while neither axis of the right stick (sub_827B20E8, sub_827B2090) is moved.
+#include "game.h"
+
+#if GAME_AFRO
+#include "input.h"
+#include "log.h"
+#include "options.h"
+
+#include "ppc_context.h"
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <mutex>
+
+extern "C" void __imp__sub_827B9C58(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__sub_827B20E8(PPCContext& ctx, uint8_t* base);
+
+namespace
+{
+    constexpr uint32_t kTurn = 276, kTilt = 280, kRestTilt = 436;
+    using Clock = std::chrono::steady_clock;
+    Clock::time_point s_moved{};
+    bool s_inside = false;
+
+    float LoadF(uint8_t* base, uint32_t a)
+    {
+        uint32_t u = PPC_LOAD_U32(a);
+        float f;
+        std::memcpy(&f, &u, 4);
+        return f;
+    }
+    void StoreF(uint8_t* base, uint32_t a, float f)
+    {
+        uint32_t u;
+        std::memcpy(&u, &f, 4);
+        PPC_STORE_U32(a, u);
+    }
+    // While the mouse has just turned the camera, it isn't to turn back by itself.
+    bool MouseHolds() { return Clock::now() - s_moved < std::chrono::milliseconds(1500); }
+}
+
+PPC_FUNC(sub_827B20E8)
+{
+    __imp__sub_827B20E8(ctx, base);
+    if (s_inside && MouseHolds() && std::fabs(ctx.f1.f64) < 0.25)
+        ctx.f1.f64 = 0.25;   // only asked "is the stick moved?" here
+}
+
+PPC_FUNC(sub_827B9C58)
+{
+    static std::atomic<bool> s_logged{ false };
+    static const bool s_log = std::getenv("AFRO_MLOOK_LOG") != nullptr;
+    const uint32_t self = ctx.r3.u32;
+    double dx = 0, dy = 0;
+    if (!s_logged.exchange(true))
+        afro::Log("Camera: the play camera runs ");
+    if (afro::options::MouseAim() && afro::options::MouseNative() && afro::TakeLookDelta(dx, dy) && (dx || dy))
+    {
+        s_moved = Clock::now();
+        // Sensitivity 100: 0.035 degrees per mouse count.
+        const double radPerCount = afro::options::MouseSensitivity() / 100.0 * 0.035 * 3.14159265358979 / 180.0;
+        double tilt = dy * radPerCount * (afro::options::MouseInvertY() ? -1 : 1);
+        StoreF(base, self + kTurn, float(LoadF(base, self + kTurn) + dx * radPerCount));
+        StoreF(base, self + kTilt, float(LoadF(base, self + kTilt) + tilt));
+        StoreF(base, self + kRestTilt, LoadF(base, self + kTilt));
+    }
+    s_inside = true;
+    __imp__sub_827B9C58(ctx, base);
+    s_inside = false;
+    if (MouseHolds())
+        StoreF(base, self + kRestTilt, LoadF(base, self + kTilt));
+    if (s_log)
+    {
+        static auto s_last = Clock::now();
+        if (Clock::now() - s_last > std::chrono::milliseconds(250))
+        {
+            s_last = Clock::now();
+            afro::Log("Camera: %08X turn %.2f deg tilt %.2f deg rest %.2f distance %.2f (mouse %+.0f %+.0f)", self,
+                      LoadF(base, self + kTurn) * 57.29578, LoadF(base, self + kTilt) * 57.29578,
+                      LoadF(base, self + kRestTilt) * 57.29578, LoadF(base, self + 272), dx, dy);
+        }
+    }
+}
+
+// ---- Field of view ----
+// sub_826B10E8 (camera) makes a camera's projection (+352) from near +176, far +180, and the
+// width +184 and height +188 of its picture at the near plane; +208 is 1 for a flat one. The
+// wider size is left in the camera, so what is drawn at the sides is worked out from it too.
+extern "C" void __imp__sub_826B10E8(PPCContext& ctx, uint8_t* base);
+namespace
+{
+    // 1 in a cutscene, and in a talk during play.
+    constexpr uint32_t kCutscene = 0x828E6172, kTalk = 0x828E6173;
+    struct Seen { uint32_t camera; float w, h, ourW, ourH; };
+    Seen s_seen[32]{};
+    std::mutex s_seenLock;
+}
+PPC_FUNC(sub_826B10E8)
+{
+    const uint32_t camera = ctx.r3.u32;
+    if (PPC_LOAD_U32(camera + 208) != 1)
+    {
+        std::lock_guard lock(s_seenLock);
+        float nearZ = LoadF(base, camera + 176), farZ = LoadF(base, camera + 180);
+        float w = LoadF(base, camera + 184), h = LoadF(base, camera + 188);
+        Seen* seen = nullptr;
+        for (auto& s : s_seen)
+            if (s.camera == camera || (!s.camera && !seen))
+            {
+                seen = &s;
+                if (s.camera == camera)
+                    break;
+            }
+        if (seen && seen->camera == camera && seen->ourW == w && seen->ourH == h)
+            w = seen->w, h = seen->h;   // ours from before
+        // The camera behind Afro (83 degrees); close-ups have a shorter far distance.
+        const bool wide = std::fabs(nearZ - 0.1f) < 0.001f && farZ > 2000 && h > 0 && std::fabs(w / h - 16.0f / 9) < 0.02f;
+        const bool play = !PPC_LOAD_U8(kCutscene) && !PPC_LOAD_U8(kTalk);
+        const int fov = afro::options::CameraFov();
+        float k = 1;
+        if (wide && play && fov != afro::options::kGameCameraFov)
+            k = float(std::tan(fov * 3.14159265 / 360) / std::tan(afro::options::kGameCameraFov * 3.14159265 / 360));
+        static const bool s_log = std::getenv("AFRO_FOV_LOG") != nullptr;
+        if (s_log)
+        {
+            static uint32_t s_lastCamera = 0;
+            static float s_lastW = 0;
+            if (camera != s_lastCamera || std::fabs(w - s_lastW) > 0.001f)
+                afro::Log("Camera: projection of %08X near %.3f far %.1f, %.2f degrees wide (%.4f x %.4f), play %d", camera,
+                          nearZ, farZ, 2 * std::atan(w / 2 / nearZ) * 57.29578, w, h, int(play));
+            s_lastCamera = camera, s_lastW = w;
+        }
+        if (seen)
+        {
+            *seen = { camera, w, h, w * k, h * k };
+            StoreF(base, camera + 184, seen->ourW);
+            StoreF(base, camera + 188, seen->ourH);
+        }
+    }
+    __imp__sub_826B10E8(ctx, base);
+}
+#endif
