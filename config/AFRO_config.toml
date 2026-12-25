@@ -1,0 +1,107 @@
+# XenonRecomp config for Afro Samurai (Xbox 360). Title ID: 4E4D07D8.
+# Paths are relative to this file. Build the `recompile` target to run it.
+[main]
+file_path = "../game/extracted/default.xex"
+out_directory_path = "../generated/ppc"
+switch_table_file_path = "AFRO_switch_tables.toml"
+
+skip_lr = false
+skip_msr = false
+ctr_as_local = false
+xer_as_local = false
+reserved_as_local = false
+cr_as_local = false
+non_argument_as_local = false
+non_volatile_as_local = false
+
+# Register save/restore helpers (tools/find_helpers.py on the unpacked image; each pattern
+# matches once). 
+restgprlr_14_address = 0x8241BE60
+savegprlr_14_address = 0x8241BE10
+restfpr_14_address   = 0x8242990C
+savefpr_14_address   = 0x824298C0
+restvmx_14_address   = 0x824E86C8
+savevmx_14_address   = 0x824E8430
+restvmx_64_address   = 0x824E875C
+savevmx_64_address   = 0x824E84C4
+
+# CRT setjmp/longjmp (MSVC CRT): setjmp stores f14 onwards at r3, longjmp loads them from r7.
+setjmp_address  = 0x824E7D60
+longjmp_address = 0x824E7920
+
+# Functions whose branches or switch tables leave the analyser's bounds, one entry per real
+# function (tools/find_leaf_bounds.py). None has a .pdata entry. Don't use fix_switch_bounds.py here:
+# it also takes the 8 bytes of exception data before .pdata functions for code, and an entry there
+# would hide the real function.
+functions = [
+    { address = 0x821AE528, size = 0x194 },
+    { address = 0x82354918, size = 0xEC },
+    { address = 0x823FCCF0, size = 0xA4 },
+    { address = 0x823FCD98, size = 0x100 },
+    { address = 0x823FD268, size = 0x17C },
+    { address = 0x823FD3E8, size = 0x188 },
+    { address = 0x823FD570, size = 0x16C },
+    { address = 0x823FD6E0, size = 0x178 },
+    { address = 0x823FD858, size = 0xA8 },
+    { address = 0x823FE370, size = 0xC4 },
+    { address = 0x823FE438, size = 0xD0 },
+    { address = 0x823FE560, size = 0xD0 },
+    { address = 0x823FE990, size = 0xDC },
+    { address = 0x823FEA70, size = 0xE8 },
+    { address = 0x823FEBE0, size = 0xB8 },
+    { address = 0x823FEC98, size = 0xC4 },
+    { address = 0x823FF5F0, size = 0xB8 },
+    { address = 0x823FF6A8, size = 0xC4 },
+    { address = 0x823FFA18, size = 0x140 },
+    { address = 0x824CF9E0, size = 0xF4 },
+    { address = 0x824CFAD8, size = 0x130 },
+    { address = 0x824D0A30, size = 0x150 },
+    { address = 0x8251EE88, size = 0x164 },
+    { address = 0x825353A0, size = 0x1D4 },
+    { address = 0x82535578, size = 0x138 },
+    { address = 0x825356B0, size = 0x124 },
+    { address = 0x8253A340, size = 0x104 },
+    { address = 0x8253AD20, size = 0x118 },
+    { address = 0x8253AE38, size = 0x11C },
+    { address = 0x8255AFB8, size = 0x690 },
+    { address = 0x8257F5B8, size = 0x270 },
+    { address = 0x8257F828, size = 0xD8 },
+    { address = 0x82591448, size = 0x68 },
+    { address = 0x825914B0, size = 0x5C },
+    { address = 0x82591808, size = 0x13C },
+    { address = 0x82591948, size = 0x88 },
+    { address = 0x8259BA40, size = 0xE4 },
+    { address = 0x825AA730, size = 0x8C },
+    { address = 0x825AA7C0, size = 0x94 },
+    { address = 0x825C1318, size = 0x110 },
+    { address = 0x825C4638, size = 0xBC },
+    { address = 0x825C6300, size = 0x860 },
+    { address = 0x825C7948, size = 0x88 },
+    { address = 0x825C9480, size = 0x18C },
+    { address = 0x825C9648, size = 0x11C },
+    { address = 0x825F1390, size = 0xE4 },
+    { address = 0x8260D388, size = 0xF8 },
+    { address = 0x82614370, size = 0x1DC },
+    { address = 0x82615480, size = 0xF8 },
+    { address = 0x82615578, size = 0x104 },
+    { address = 0x82615680, size = 0x104 },
+    { address = 0x82617570, size = 0xB8 },
+    { address = 0x82632E48, size = 0xBC },
+    { address = 0x82632F08, size = 0xBC },
+    { address = 0x826788E0, size = 0xA0 },
+    { address = 0x8267E760, size = 0x64 },
+    { address = 0x826836D0, size = 0x1E8 },
+    { address = 0x826CE168, size = 0x114 },
+    { address = 0x826CE2B8, size = 0x140 },
+    { address = 0x826CE428, size = 0x6C },
+    { address = 0x826DEB30, size = 0x134 },
+    { address = 0x826DF4A0, size = 0x9C },
+    { address = 0x826FC650, size = 0x94 },
+    { address = 0x826FC6E8, size = 0x8C },
+    { address = 0x827039E0, size = 0x5C },
+    { address = 0x827129A0, size = 0x90 },
+    { address = 0x827223B8, size = 0xC8 },
+    { address = 0x827E5E08, size = 0x60 },
+    { address = 0x827E8228, size = 0x10C },
+    { address = 0x827F9E28, size = 0x5C },
+]

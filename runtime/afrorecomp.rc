@@ -1,0 +1,7 @@
+// AfroRecomp.exe's icon; Xenia's window class loads MAINICON.
+MAINICON ICON "../launcher/game.ico"
+
+// Version info (Properties > Details).
+#define AFRO_VI_DESCRIPTION "Afro Samurai Recompiled"
+#define AFRO_VI_FILENAME    "AfroRecomp.exe"
+#include "../launcher/versioninfo.rc"
