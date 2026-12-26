@@ -3430,10 +3430,10 @@ namespace afro::renderer
             // Afro Samurai sets its exposure from a 320x192 one-byte copy of the picture that it
             // reads on the CPU every frame. Without it everything is far too bright.
             // AFRO_READBACK_SMALL=0/1 overrides.
-            int small = 0;
+            int exposure = 0;
             if (const char* v = std::getenv("AFRO_READBACK_SMALL"))
-                small = std::atoi(v);
-            xe::gpu::d3d12::afro_readback_small = small;
+                exposure = std::atoi(v);
+            xe::gpu::d3d12::afro_readback_small = exposure;
         }
         // Occlusion queries: Xenia answers them with a fixed sample count.
         // AFRO_OCCLUSION_SAMPLES=<n> sets it (diagnostics: the Fracture camera).
