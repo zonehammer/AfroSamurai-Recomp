@@ -6,6 +6,7 @@
 #endif
 #define NOMINMAX
 #include "afro_version.h"
+#include "customise.h"
 #include "game.h"
 #include "keybinds.h"
 #include "gpu_info.h"
@@ -121,7 +122,7 @@ namespace
         kShaderCache, kVideoMode, kPopups, kSkipIntro, kAniso, kSaveBackups, kBrightness, kContrast, kGamma, kSaturation, kScreenFilter, kFilterStrength, kBloom, kDof, kShake, kFov, kAsyncShaders, kShaderPreload, kLanguage, kDeadLeft, kDeadRight,
         kStatus, kPlay, kSaves, kClearShaders, kKeyboard,
         kVsync, kCheckUpdates, kReportBug, kUpdateText, kPrompts,
-        kMonitor, kPadTest, kAchievements, kHandheld, kAddDlc, kCheatGod, kCheatOneHit, kCheatFocus, kHelp, kTabFirst,   // the sections, in order
+        kMonitor, kPadTest, kAchievements, kHandheld, kAddDlc, kCheatGod, kCheatOneHit, kCheatFocus, kEditor, kCustomLook, kHelp, kTabFirst,   // the sections, in order
         kMenuOpenSaves = 500, kMenuBackup, kMenuImportZip, kMenuImportFolder, kMenuClearShaders, kMenuFreeSpace,
 
         kKeyFirst = 300,                       // one combo per keybinds action
@@ -474,6 +475,7 @@ namespace
         s_ini.Set("shake_strength", Pos(kShake));
         s_ini.Set("god_mode", Checked(kCheatGod));
         s_ini.Set("one_hit_kills", Checked(kCheatOneHit));
+        s_ini.Set("custom_look", Checked(kCustomLook));
         s_ini.Set("infinite_focus", Checked(kCheatFocus));
         s_ini.Set("field_of_view", Pos(kFov));
         s_ini.Set("button_prompts", Selected(kPrompts));
@@ -869,6 +871,14 @@ namespace
         MessageBoxW(s_window, text.c_str(), L"Afro Samurai Launcher - DLC", added.empty() ? MB_ICONWARNING : MB_ICONINFORMATION);
     }
 
+
+    void OpenEditor(int thing = 0)
+    {
+        afro::customise::Open(s_window, s_gameDir, s_hddDir, [] {
+            ShowSection(s_section);
+            SetFocus(Item(kEditor));
+        }, thing);
+    }
 
     void OpenSaves()
     {
@@ -1419,6 +1429,10 @@ namespace
         Button(kClearShaders, L"Clean up", L"Choose", L"Free up disk space, or clear the shader cache.");
         Button(kAddDlc, L"DLC", L"Add", L"Installs your own downloadable content, from the package files on your console's drive.");
 
+        AddSection(L"Customise", L"INK_CUSTOMISE", L"Afro and his sword, as you like them.");
+        Button(kEditor, L"Afro and his sword", L"Open", L"Colour his hair, headband, skin, clothes and sword, paint on them, or put pictures of yours on.");
+        Check(kCustomLook, L"Use my look", ini.Get("custom_look", 1) != 0, L"Off: everything looks as the game has it. What you made is kept. Also in the F1 menu.");
+
         AddSection(L"Display", L"INK_DISPLAY", L"Window, resolution, field of view and V-Sync.");
         FillMonitors(AddRow(Kind::List, kMonitor, L"Monitor", L"The screen the game opens on."), ini.GetString("monitor", ""));
         Check(kFullscreen, L"Fullscreen", ini.Get("fullscreen", 0) != 0, L"Fills the screen. F11 does the same in the game.");
@@ -1516,13 +1530,23 @@ namespace
         pad.testText = kPadText;
         pad.tabEnter = VK_RIGHT;
         pad.lit = [] { return afro::ui::s_lit; };
-        pad.tab = [] { return Item(kTabFirst + s_section); };
+        pad.tab = [] { return Item(afro::customise::IsOpen() ? int(afro::customise::kThing) : kTabFirst + s_section); };
         pad.section = [](int by) {
+            if (afro::customise::IsOpen())
+            {
+                afro::customise::Turn(float(by) * 0.3f, 0);
+                return;
+            }
             const int count = int(s_sections.size());
             ShowSection((s_section + by + count) % count);
             SetFocus(Item(kTabFirst + s_section));
         };
         pad.play = [] {
+            if (afro::customise::IsOpen())
+            {
+                PostMessageW(s_window, WM_COMMAND, afro::customise::kSave, 0);
+                return;
+            }
             if (IsWindowEnabled(Item(kPlay)))
                 PostMessageW(s_window, WM_COMMAND, kPlay, 0);
         };
@@ -1544,9 +1568,12 @@ namespace
         switch (msg)
         {
         case WM_COMMAND:
+            if (afro::customise::Command(LOWORD(wp)))
+                return 0;
             switch (LOWORD(wp))
             {
             case kPlay: Play(); return 0;
+            case kEditor: OpenEditor(); return 0;
             case kTabFirst ... kTabFirst + 15: ShowSection(LOWORD(wp) - kTabFirst); return 0;
             case kHandheld:
                 // Handheld PCs (Ryzen Z1 Extreme class): 720p + FSR, FXAA, 40 FPS, shaders built first.
@@ -1623,7 +1650,13 @@ namespace
             }
             return 0;
         }
+        case WM_MOUSEWHEEL:
+            if (afro::customise::IsOpen())
+                afro::customise::Wheel(GET_WHEEL_DELTA_WPARAM(wp), { GET_X_LPARAM(lp), GET_Y_LPARAM(lp) });
+            return 0;
         case WM_CLOSE:
+            if (afro::customise::IsOpen() && !afro::customise::MayLeave())
+                return 0;
             SaveSettings();   // keep changes even without playing
             DestroyWindow(hwnd);
             return 0;
@@ -1715,7 +1748,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
             {
                 if (i + 2 < argc)   // --snapshot <file.png> <section>
                     ShowSection(_wtoi(argv[i + 2]));
-                if (i + 3 < argc && size_t(_wtoi(argv[i + 3])) < s_sections[size_t(s_section)].rows.size())   // ... <chosen row>
+                if (i + 2 < argc && !wcsncmp(argv[i + 2], L"editor", 6))   // the editor, with what it shows
+                    OpenEditor(_wtoi(argv[i + 2] + 6));
+                else if (i + 3 < argc && size_t(_wtoi(argv[i + 3])) < s_sections[size_t(s_section)].rows.size())   // ... <chosen row>
                     afro::ui::Light(s_sections[size_t(s_section)].rows[size_t(_wtoi(argv[i + 3]))]);
                 UpdateWindow(s_window);
                 MSG pending;

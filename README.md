@@ -31,6 +31,7 @@ The launcher:
 |:---:|:---:|
 | <img src="docs/screenshots/launcher-general.jpg" alt="Launcher, General page"> | <img src="docs/screenshots/launcher-display.jpg" alt="Launcher, Display page"> |
 | <img src="docs/screenshots/launcher-graphics.jpg" alt="Launcher, Graphics page"> | <img src="docs/screenshots/launcher-controls.jpg" alt="Launcher, Controls page"> |
+| <img src="docs/screenshots/launcher-customise.jpg" alt="Launcher, the page to change Afro and his sword"> | <img src="docs/screenshots/my-look.jpg" alt="An Afro made there, in a scene of the game"> |
 
 The F1 menu over the running game, and the first level:
 
@@ -55,6 +56,7 @@ The F1 menu over the running game, and the first level:
 | **Controls** | Controllers with adjustable stick dead zones, vibration, and a controller test |
 | **Cheats** | God mode, one-hit kills and infinite focus, all off unless you turn them on. Turn god mode off for the first boss: the story needs you to lose that fight |
 | **Fixes** | Voices no longer fall silent in some cutscenes; an enemy in the first level that could get stuck and block the way is let go; the black flicker on Afro's headband is gone |
+| **Your own Afro** | A page in the launcher shows Afro, young Afro and the sword in 3D: colour the hair, headband, skin, eyes, clothes, sandals, blade, scabbard and more, paint on them, or put pictures of yours on. The game's files stay as they are; switch it on or off in the launcher or the F1 menu, or go back to the original |
 | **Launcher and F1 menu** | In the game's own style; both work with a controller (Back + Start opens the F1 menu) |
 | **Saves** | Backed up when you start the game |
 | **Languages** | English, French, Spanish and Italian (what the European disc has) |

@@ -189,7 +189,7 @@ def lettering(text, seed, w=300, h=560):
     return np.asarray(Image.fromarray((m * 255).astype('uint8')).resize((w, h), Image.LANCZOS), float)
 
 
-SECTIONS = [('general', '設定'), ('display', '画面'), ('graphics', '映像'), ('performance', '速度'), ('controls', '操作'), ('cheats', '秘技'), ('achievements', '実績'), ('help', '案内')]
+SECTIONS = [('general', '設定'), ('display', '画面'), ('graphics', '映像'), ('performance', '速度'), ('controls', '操作'), ('cheats', '秘技'), ('achievements', '実績'), ('help', '案内'), ('customise', '衣装')]
 
 def big():
     save('page.png', page(1920, 1080, 3, True))

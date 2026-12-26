@@ -1,8 +1,9 @@
 // The edited look: what the player made of Afro in the launcher (launcher/customise.h).
 //
 // The game's files stay as they are. The launcher saves <hdd>\customise\game\*.look, one for
-// each texture that is different: "AFLOOK1\0", the fingerprint of the game's own texture (FNV-1a
-// of its first 4 KB in memory, 8 bytes), its width and height, how many times larger ours is
+// each texture that is different: "AFLOOK2\0", the fingerprint of the game's own texture (FNV-1a
+// of the 4 KB in memory at its start, then of the 4 KB from 9/32 of it on: Afro with and without
+// his headband start the same; 8 bytes), its width and height, how many times larger ours is
 // (4 bytes each, all big-endian), then ours: RGBA, 4 bytes a pixel. When the game shows a texture
 // with that fingerprint, ours is shown in its place. It is the same data in every level.
 //
@@ -51,11 +52,12 @@ namespace
     std::atomic<uint32_t> s_tails{ 0 };
 
     uint32_t U32(const uint8_t* p) { return uint32_t(p[0]) << 24 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 8 | p[3]; }
-    uint64_t Print(const uint8_t* p)
+    uint64_t Print(const uint8_t* p, size_t size)
     {
         uint64_t h = 0xcbf29ce484222325ull;
-        for (int i = 0; i < 4096; i++)
-            h = (h ^ p[i]) * 0x100000001b3ull;
+        for (size_t from : { size_t(0), size / 32 * 9 })
+            for (size_t i = from; i < from + 4096 && i < size; i++)
+                h = (h ^ p[i]) * 0x100000001b3ull;
         return h;
     }
     // Where block (x, y) of a tiled DXT1 texture is, in bytes. pitch: in blocks.
@@ -106,8 +108,19 @@ namespace
 
 }
 
+namespace xe::gpu { extern std::atomic<const uint8_t*> afro_black_hair; }   // command_processor.cc
+
 namespace afro::custom
 {
+    // The hair in close views is black whatever its texture is, unless the renderer is told.
+    void Hair(const uint8_t* data, bool ours)
+    {
+        if (ours)
+            xe::gpu::afro_black_hair = data;
+        else if (xe::gpu::afro_black_hair == data)
+            xe::gpu::afro_black_hair = nullptr;
+    }
+
     bool Any() { return !s_looks.empty() || s_tails.load() != 0; }
 
     void Load(const std::filesystem::path& hddDir)
@@ -122,7 +135,7 @@ namespace afro::custom
                 continue;
             std::ifstream in(entry.path(), std::ios::binary);
             uint8_t head[28];
-            if (!in.read(reinterpret_cast<char*>(head), sizeof(head)) || std::memcmp(head, "AFLOOK1", 8))
+            if (!in.read(reinterpret_cast<char*>(head), sizeof(head)) || std::memcmp(head, "AFLOOK2", 8))
                 continue;
             auto look = std::make_unique<Look>();
             look->name = entry.path().stem().string();
@@ -159,7 +172,7 @@ namespace afro::custom
             if (look->w != w || look->h != h)
                 continue;
             size = look.get();
-            if (Print(data) != look->print)
+            if (Print(data, size_t(w) * h / 2) != look->print)
                 continue;
             if (!rgba)
             {
@@ -169,6 +182,7 @@ namespace afro::custom
             if (look->scale != scale)
                 break;
             const bool on = options::CustomLook();
+            Hair(data, on && look->name == "hair");
             if (on)
                 *rgba = look->rgba;
             else
@@ -179,6 +193,7 @@ namespace afro::custom
         }
         if (!rgba || !size)
             return false;
+        Hair(data, false);
         Look other;   // something else is there now
         other.w = w, other.h = h, other.scale = scale;
         Own(other, pitch, data, *rgba);

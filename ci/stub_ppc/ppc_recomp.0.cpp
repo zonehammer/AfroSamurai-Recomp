@@ -109,6 +109,10 @@ __attribute__((alias("__imp__sub_827BB170"))) PPC_WEAK_FUNC(sub_827BB170);
 PPC_FUNC_IMPL(__imp__sub_827BB170) {
 	PPC_FUNC_PROLOGUE();
 }
+__attribute__((alias("__imp__sub_8265F388"))) PPC_WEAK_FUNC(sub_8265F388);
+PPC_FUNC_IMPL(__imp__sub_8265F388) {
+	PPC_FUNC_PROLOGUE();
+}
 __attribute__((alias("__imp__sub_827BB298"))) PPC_WEAK_FUNC(sub_827BB298);
 PPC_FUNC_IMPL(__imp__sub_827BB298) {
 	PPC_FUNC_PROLOGUE();

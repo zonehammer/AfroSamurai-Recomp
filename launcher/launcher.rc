@@ -23,6 +23,7 @@ INK_PERFORMANCE RCDATA "art/ink_performance.png"
 INK_CONTROLS RCDATA "art/ink_controls.png"
 INK_CHEATS RCDATA "art/ink_cheats.png"
 INK_HELP RCDATA "art/ink_help.png"
+INK_CUSTOMISE RCDATA "art/ink_customise.png"
 #endif
 
 // Version info (Properties > Details): one .rc serves both the launcher and setup.

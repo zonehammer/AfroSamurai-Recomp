@@ -34,7 +34,7 @@ namespace afro::custom
 
     // ---- The textures ----
     // file: whose name ends so, in the level; at: where the texture starts in it. scale: how many
-    // times larger ours is. dyes: which looks go on which part of it (Weight).
+    // times larger ours is (not the hair: hundreds of cards share it). dyes: which looks go on which part of it (Weight).
     struct Dye { const char* key; char part; };
     struct Cloth
     {
@@ -51,9 +51,12 @@ namespace afro::custom
               { { "hair", 'h' }, { "headband", 'b' }, { "skin", 's' }, { "robe", 'r' }, { "trousers", 't' }, { "sandals", 'f' }, { "bangles", 'm' }, { "eyes", 'e' } } },
             { "young", school, "\\teenage_afro\\teenage_afro.txd.bin", 0, 2048, 2048, 1,
               { { "hair", 'h' }, { "young_skin", 's' }, { "young_robe", 'r' }, { "young_trousers", 't' }, { "young_sandals", 'f' }, { "young_bangles", 'm' }, { "young_eyes", 'e' } } },
-            { "hair", intro, "\\afros_afro.txd.bin", 0, 512, 512, 2, { { "hair", '*' } } },
+            { "hair", intro, "\\afros_afro.txd.bin", 0, 512, 512, 1, { { "hair", '*' } } },
             { "sword", intro, "\\katana_color.dds.raw", 0, 256, 256, 4, { { "blade", 'k' }, { "grip", 'g' }, { "guard", 'u' }, { "scabbard", 'c' } } },
             { "charm", intro, "\\fathers_charm_color.dds.raw", 0, 128, 128, 4, { { "charm", '*' } } },
+            // Afro in his last fight, his headband lost: "body" but for his forehead. It gets the same paint.
+            { "bare", "levels/justicearena/justicearena", "\\afro_noheadband.txd.bin", 0xB0000, 2048, 2048, 1,
+              { { "hair", 'h' }, { "skin", 's' }, { "robe", 'r' }, { "trousers", 't' }, { "sandals", 'f' }, { "bangles", 'm' }, { "eyes", 'e' } } },
         };
         return all;
     }
@@ -78,6 +81,7 @@ namespace afro::custom
         }
         return in ? least : -least;
     }
+    inline const Shape kBand = { { 878, 376 }, { 930, 362 }, { 1040, 362 }, { 1180, 368 }, { 1192, 400 }, { 1164, 413 }, { 1100, 419 }, { 1050, 423 }, { 990, 417 }, { 930, 408 }, { 900, 402 } };   // the headband
     // Which piece each place of the texture belongs to, 700 x 700: a letter as in Weight, 'H' for the
     // front of the head, 'E' for an eye. The pieces are found by the model's triangles that hang
     // together, and told apart by where their middles are; the space between goes to the nearest.
@@ -186,7 +190,7 @@ namespace afro::custom
         });
         // Smoothed, so that single dark lines aren't.
         std::vector<float> row(hair.size());
-        const int far = std::max(1, int(2.5f * k));
+        const int reach = std::max(1, int(2.5f * k));
         for (int pass = 0; pass < 2; pass++)
         {
             Rows(0, std::min(m.h, int(760 * k)), [&](int from, int to) {
@@ -194,9 +198,9 @@ namespace afro::custom
                     for (int x = int(660 * k); x < m.w; x++)
                     {
                         float sum = 0;
-                        for (int d = -far; d <= far; d++)
+                        for (int d = -reach; d <= reach; d++)
                             sum += pass ? row[size_t(std::clamp(y + d, 0, m.h - 1)) * size_t(m.w) + size_t(x)] : hair[size_t(y) * size_t(m.w) + size_t(std::clamp(x + d, 0, m.w - 1))];
-                        (pass ? hair : row)[size_t(y) * size_t(m.w) + size_t(x)] = sum / float(far * 2 + 1);
+                        (pass ? hair : row)[size_t(y) * size_t(m.w) + size_t(x)] = sum / float(reach * 2 + 1);
                     }
             });
         }
@@ -211,7 +215,6 @@ namespace afro::custom
         Bytes out(size_t(m.w) * size_t(m.h));
         const float k = float(m.w) / 1400;
         const bool sword = texture == "sword", band = texture == "body";
-        static const Shape kBand = { { 878, 376 }, { 930, 362 }, { 1040, 362 }, { 1180, 368 }, { 1192, 400 }, { 1164, 413 }, { 1100, 419 }, { 1050, 423 }, { 990, 417 }, { 930, 408 }, { 900, 402 } };
         Rows(0, m.h, [&](int from, int to) {
             for (int y = from; y < to; y++)
                 for (int x = 0; x < m.w; x++)
@@ -277,8 +280,9 @@ namespace afro::custom
         {
             const Bytes& b = File(c.level, c.file, c.at, size_t(c.w) * size_t(c.h) / 2);
             uint64_t h = 0xcbf29ce484222325ull;
-            for (size_t i = 0; i < 4096 && i < b.size(); i++)
-                h = (h ^ b[i]) * 0x100000001b3ull;
+            for (size_t from : { size_t(0), b.size() / 32 * 9 })
+                for (size_t i = from; i < from + 4096 && i < b.size(); i++)
+                    h = (h ^ b[i]) * 0x100000001b3ull;
             return h;
         }
         bool Model(const std::string& level, const std::string& name, uint32_t pieces, int sheet, Part& out)
@@ -376,10 +380,20 @@ namespace afro::custom
             {
                 if (progress)
                     progress(done++, int(Cloths().size()));
-                const auto at = paint.find(c.texture);
+                const bool bare = !std::strcmp(c.texture, "bare");
+                Picture under;
+                auto at = paint.find(bare ? "body" : c.texture);
                 const bool painted = at != paint.end() && HasPaint(at->second);
+                if (painted && bare)   // not what is on the headband
+                {
+                    under = at->second;
+                    for (int y = 0; y < under.h; y++)
+                        for (int x = 0; x < under.w; x++)
+                            if (Depth(kBand, (float(x) + 0.5f) * 1400 / float(under.w), (float(y) + 0.5f) * 1400 / float(under.h)) > 0)
+                                under.At(x, y)[3] = 0;
+                }
                 const fs::path layer = m_folder / "paint" / c.texture, made = m_folder / "game" / (std::string(c.texture) + ".look");
-                if (painted)
+                if (painted && !bare)
                 {
                     zip::Writer w;
                     w.out.assign({ 'A', 'F', 'P', 'A', 'I', 'N', 'T', '1' });
@@ -391,7 +405,7 @@ namespace afro::custom
                     if (!WriteFile(layer, w.out))
                         wrong = "the paint can't be written";
                 }
-                else
+                else if (!bare)
                     fs::remove(layer, ec);
                 bool dyed = false;
                 for (const Dye& d : c.dyes)
@@ -401,7 +415,7 @@ namespace afro::custom
                     fs::remove(made, ec);
                     continue;
                 }
-                if (std::string s = Bake(disc, c, painted ? &at->second : nullptr, made); !s.empty())
+                if (std::string s = Bake(disc, c, bare && painted ? &under : painted ? &at->second : nullptr, made); !s.empty())
                     wrong = s;
             }
             return wrong;
@@ -464,7 +478,7 @@ namespace afro::custom
 
     private:
         static void Put(Bytes& b, uint32_t v) { b.insert(b.end(), { uint8_t(v >> 24), uint8_t(v >> 16), uint8_t(v >> 8), uint8_t(v) }); }
-        // For the game: "AFLOOK1\0", the fingerprint of the game's own texture (8 bytes), its width and
+        // For the game: "AFLOOK2\0", the fingerprint of the game's own texture (8 bytes), its width and
         // height, how many times larger this is (4 bytes each, all big-endian), then the picture, RGBA.
         std::string Bake(Disc& disc, const Cloth& cloth, const Picture* layer, const fs::path& to)
         {
@@ -482,7 +496,7 @@ namespace afro::custom
                 return std::string("the paint isn't for this ") + cloth.texture;
             Picture now;
             Mix(s.base, layer ? *layer : none, s.coats, list, s.whites, now);
-            Bytes out{ 'A', 'F', 'L', 'O', 'O', 'K', '1', 0 };
+            Bytes out{ 'A', 'F', 'L', 'O', 'O', 'K', '2', 0 };
             const uint64_t print = disc.Print(cloth);
             Put(out, uint32_t(print >> 32)), Put(out, uint32_t(print)), Put(out, uint32_t(cloth.w)), Put(out, uint32_t(cloth.h)), Put(out, uint32_t(cloth.scale));
             out.insert(out.end(), now.rgba.begin(), now.rgba.end());

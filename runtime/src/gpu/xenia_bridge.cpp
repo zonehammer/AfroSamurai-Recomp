@@ -16,6 +16,7 @@
 #include "os.h"
 #include "input.h"
 #include "achievements.h"
+#include "afro_custom.h"
 #include "keybinds.h"
 #include "gpu_info.h"
 #include "photo.h"
@@ -2155,6 +2156,15 @@ namespace
                 }
 #if GAME_AFRO
                 {
+                    if (afro::custom::Any())
+                    {
+                        bool look = afro::options::CustomLook();
+                        if (RowCheck("Use my look", &look, "Afro and his sword as you made them in the launcher (Customise). Off: as the game has them."))
+                        {
+                            afro::options::SetCustomLook(look);
+                            afro::renderer::RecheckTextures();
+                        }
+                    }
                     const int bloom = afro::options::Bloom(), dof = afro::options::DofStrength(), shake = afro::options::ShakeStrength();
                     int nBloom = bloom, nDof = dof, nShake = shake;
                     Row("Bloom", "The glow round bright things. 100% is the game's own.");

@@ -115,6 +115,17 @@ namespace afro::ui
             BitBlt(dc, 0, 0, w, h, from.dc, x, y, SRCCOPY);
             GdiFlush();
         }
+        // One pixel, straight into the picture (after Finish).
+        void Blend(int x, int y, COLORREF c, float a)
+        {
+            if (x < 0 || y < 0 || x >= w || y >= h || a <= 0 || !bits)
+                return;
+            a = std::min(a, 1.0f);
+            uint8_t* p = bits + (size_t(y) * w + x) * 4;
+            p[0] = uint8_t(p[0] + (GetBValue(c) - p[0]) * a);
+            p[1] = uint8_t(p[1] + (GetGValue(c) - p[1]) * a);
+            p[2] = uint8_t(p[2] + (GetRValue(c) - p[2]) * a);
+        }
         void Line(float x0, float y0, float x1, float y1, float width, COLORREF c, float a = 1)
         {
             Gdiplus::Pen pen(C(c, a), width);
@@ -377,6 +388,12 @@ namespace afro::ui
         if (d.kind == Kind::Button)
         {
             const float bw = std::max(150.0f * k, Width(d.button, plain) + 70 * k), bh = std::min(46 * k, h * 0.92f);
+            if (d.swatch >= 0)   // a colour: a stroke of it, on one of ink
+            {
+                c.Art(L"ART_STROKE", vx + 34 * k, y - bh / 2 - 3 * k, 232 * k, bh + 6 * k, lit ? RGB(12, 4, 4) : RGB(10, 9, 9));
+                c.Art(L"ART_STROKE", vx + 46 * k, y - bh / 2 + 5 * k, 208 * k, bh - 10 * k, enabled ? COLORREF(d.swatch) : kTrack);
+                return;
+            }
             c.Art(L"ART_STROKE", vx + 40 * k, y - bh / 2, bw, bh, enabled ? (lit ? RGB(12, 4, 4) : RGB(86, 82, 80)) : kTrack);
             Text(c, plain, vx + 40 * k + bw / 2, y, 0, !enabled ? kOff : kWhite, d.button, TA_CENTER);
             return;
