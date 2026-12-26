@@ -279,9 +279,22 @@ namespace
     std::unique_ptr<xe::gpu::GraphicsSystem> s_graphics;
     uint32_t s_resolutionScale = 1;   // rendering resolution = 1280x720 x this
 
+#if GAME_AFRO
+    // The picture's shape if one is chosen (21:9 as such screens have it: 2560x1080), else 0.
+    float ChosenAspect()
+    {
+        const int pick = afro::options::Ultrawide();
+        return pick == 2 ? 64.0f / 27 : pick == 3 ? 32.0f / 9 : 0;
+    }
+#endif
+
     // Width / height of the main monitor (16:9 if unknown).
     float ScreenAspect()
     {
+#if GAME_AFRO
+        if (const float chosen = ChosenAspect(); chosen != 0)
+            return chosen;
+#endif
 #if XE_PLATFORM_WIN32
         int x, y, w, h;
         if (!afro::os::GameDisplayRect(x, y, w, h))
@@ -1978,6 +1991,20 @@ namespace
                 if (afro::options::ResolutionScale() != afro::options::RunningResolutionScale())
                     Note("Restart the game to change the resolution.");
             }
+#if GAME_AFRO
+            {
+                static const char* const kNames[] = { "16:9 (original)", "Automatic", "21:9", "32:9" };
+                int pick = afro::options::Ultrawide();
+                if (RowCombo("Picture shape", &pick, kNames, 4, "Wider screens see more at the sides. Menus stay in the middle. Sharpest after a restart."))
+                    afro::options::SetUltrawide(pick);
+                if (pick)
+                {
+                    bool scenes = afro::options::UltrawideScenes();
+                    if (RowCheck("Wide story scenes", &scenes, "Off: story scenes stay 16:9. The sets of a few end just outside the original picture."))
+                        afro::options::SetUltrawideScenes(scenes);
+                }
+            }
+#endif
 #if GAME_DS || GAME_FR
             {
                 bool wide = afro::options::Widescreen();
@@ -3776,6 +3803,15 @@ namespace afro::renderer
     static std::atomic<uint64_t> s_gameplayViewNs{ 0 };
     void NoteGameplayView() { s_gameplayViewNs.store(afro::os::MonotonicNs(), std::memory_order_relaxed); }
 
+    static std::atomic<float> s_pictureWide{ 1.0f };
+    static std::atomic<bool> s_menus{ true };
+    static std::atomic<bool> s_loading{ false };
+    void NoteMenus(bool shown) { s_menus.store(shown, std::memory_order_relaxed); }
+    static std::atomic<bool> s_scene{ false };
+    void NoteStoryScene(bool shown) { s_scene.store(shown, std::memory_order_relaxed); }
+    void NoteLoading(bool shown) { s_loading.store(shown, std::memory_order_relaxed); }
+    float PictureWide() { return s_pictureWide.load(std::memory_order_relaxed); }
+
     float DisplayAspect()
     {
         constexpr float k169 = 16.0f / 9.0f;
@@ -3790,6 +3826,9 @@ namespace afro::renderer
             if (s_last.exchange(gameplay) != int(gameplay) && s_changes.fetch_add(1) < 60)
                 afro::renderer_host::Log(gameplay ? "Widescreen: gameplay view on" : "Widescreen: gameplay view off");
         }
+#elif GAME_AFRO
+        const bool gameplay = !s_menus.load(std::memory_order_relaxed) && !s_loading.load(std::memory_order_relaxed) &&
+                              (!s_scene.load(std::memory_order_relaxed) || afro::options::UltrawideScenes());
 #else
         constexpr bool gameplay = true;
 #endif
@@ -3804,10 +3843,18 @@ namespace afro::renderer
                 if (float(w) / float(h) > 4.0f)
                     w = h * 4;   // wider than 36:9 isn't worth it
             }
+#if GAME_AFRO
+            if (const float chosen = ChosenAspect(); chosen != 0)
+                w = uint32_t(1080 * chosen + 0.5f), h = 1080;   // with bars where the screen has another shape
+#endif
         }
 #endif
         xe::gpu::afro_display_aspect_x.store(w, std::memory_order_relaxed);
         xe::gpu::afro_display_aspect_y.store(h, std::memory_order_relaxed);
+#if GAME_AFRO
+        s_pictureWide.store(float(w) / float(h) / k169, std::memory_order_relaxed);
+        xe::gpu::afro_picture_wide.store(float(w) / float(h) / k169, std::memory_order_relaxed);
+#endif
         // The HUD (drawn after the final composite) stays 16:9 in the middle.
         xe::gpu::afro_hud_squeeze.store(afro::options::WidescreenHud() ? (16.0f / 9.0f) * float(h) / float(w) : 1.0f,
                                        std::memory_order_relaxed);

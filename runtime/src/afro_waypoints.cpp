@@ -12,6 +12,7 @@
 #include "game.h"
 
 #if GAME_AFRO
+#include "gpu/renderer.h"
 #include "log.h"
 
 #include "ppc_context.h"
@@ -47,6 +48,11 @@ namespace
     };
 }
 
+namespace afro::camera
+{
+    void InterludeOpened();   // afro_camera.cpp
+}
+
 namespace afro::waypoints
 {
     // Every file the game opens (kernel/fs.cpp): which level is loaded.
@@ -54,7 +60,14 @@ namespace afro::waypoints
     {
         const size_t at = path.find("\\levels\\");
         if (at != std::string::npos && path.ends_with(".nrm.bin"))
+        {
             s_courtyard = path.compare(at + 8, 12, "combatintro\\") == 0;
+            afro::renderer::NoteMenus(false);
+        }
+        else if (path.find("\\interludes\\") != std::string::npos && path.ends_with(".nrm.bin"))
+            afro::camera::InterludeOpened();
+        else if (path.ends_with("\\background_movie.bik"))   // behind the title screen and the main menu
+            afro::renderer::NoteMenus(true);
     }
 }
 

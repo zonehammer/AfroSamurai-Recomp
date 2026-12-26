@@ -116,7 +116,7 @@ namespace
     // ---- Controls ----
     enum : int
     {
-        kFps = 100, kResolution, kFullscreen, kShowFps,
+        kFps = 100, kUltrawide, kWideScenes, kResolution, kFullscreen, kShowFps,
         kFilter, kSharpness, kAntialiasing,
         kMouseAim, kMouseNative, kSensitivity, kInvertY, kVibration,
         kShaderCache, kVideoMode, kPopups, kSkipIntro, kAniso, kSaveBackups, kBrightness, kContrast, kGamma, kSaturation, kScreenFilter, kFilterStrength, kBloom, kDof, kShake, kFov, kAsyncShaders, kShaderPreload, kLanguage, kDeadLeft, kDeadRight,
@@ -456,6 +456,8 @@ namespace
         int fps = Selected(kFps);
         s_ini.Set("fps", s_fpsValues[fps < 0 ? 0 : size_t(fps)]);
         s_ini.Set("resolution_scale", Selected(kResolution) + 1);
+        s_ini.Set("ultrawide", Selected(kUltrawide));
+        s_ini.Set("ultrawide_scenes", Checked(kWideScenes));
         s_ini.Set("fullscreen", Checked(kFullscreen));
         s_ini.Set("show_fps", Checked(kShowFps));
         s_ini.Set("filter", Selected(kFilter));
@@ -1438,6 +1440,10 @@ namespace
         Check(kFullscreen, L"Fullscreen", ini.Get("fullscreen", 0) != 0, L"Fills the screen. F11 does the same in the game.");
         Combo(kResolution, L"Resolution", { L"720p (original)", L"1440p", L"2160p (4K)" }, clampIni("resolution_scale", 1, 1, 3) - 1,
               L"The game renders at this resolution.");
+        Combo(kUltrawide, L"Picture shape", { L"16:9 (original)", L"Automatic", L"21:9", L"32:9" }, clampIni("ultrawide", 1, 0, 3),
+              L"Wider screens see more at the sides. Menus stay in the middle.");
+        Check(kWideScenes, L"Wide story scenes", ini.Get("ultrawide_scenes", 1) != 0,
+              L"Off: story scenes stay 16:9. The sets of a few end just outside the original picture.");
         // As options.h (kGameCameraFov, kMinCameraFov, kMaxCameraFov).
         Slider(kFov, L"Field of view", 60, 110, clampIni("field_of_view", 83, 60, 110), L"\u00B0",
                L"Horizontal, in degrees at 16:9. 83 is the game's own; cutscenes keep their framing.");

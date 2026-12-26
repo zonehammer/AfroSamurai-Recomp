@@ -29,6 +29,18 @@ Causes worth knowing
 - Reconfiguring CMake puts the Xenia patch back: regenerate `patches/xenia-afro.patch` after any edit there.
 - After a new hook, rebuild `ci/stub_ppc` from the undefined `sub_` symbols (llvm-nm).
 
+Ultrawide (`ultrawide` in afro.ini: 0 = 16:9, 1 = as the screen or window, 2 = 21:9, 3 = 32:9; `ultrawide_scenes`)
+- The game still draws a 1280x720 picture. It is shown stretched to the wider shape, with more pixels across
+  (`draw_resolution_scale_x`), and sub_826B10E8 widens every 16:9 camera by the same factor. Real cameras see more;
+  flat ones (HUD, menus) keep their things in the middle 16:9.
+- Layers that cover the whole 16:9 (pause, fades) are stretched to the sides in Xenia: `FrWidenLayer` in
+  command_processor.cc. `AFRO_LAYER_LOG=1` lists them. Films are left alone.
+- Main menu, loading screens and, if chosen, story scenes are shown 16:9 (`DisplayAspect` in xenia_bridge.cpp). The
+  menu is known by background_movie.bik, a level by its .nrm.bin. The loading screen is known by the first new camera
+  after an `\interludes\*.nrm.bin` opens, and by the close view of the eyes (20.41 degrees, far 950): `Interlude`
+  in afro_camera.cpp. `AFRO_FOV_LOG=1` lists cameras.
+- Known: thin strips beside the split-screen panels in "seven" for about a second.
+
 Edit mode (launcher > Customise; `custom_look` in afro.ini, "Use my look" in the F1 menu)
 - launcher/packed.h unpacks the .bin files, gamefile.h reads levels, models and textures, wardrobe.h knows what is
   where on them and saves, easel.h paints and draws, customise.h is the page.

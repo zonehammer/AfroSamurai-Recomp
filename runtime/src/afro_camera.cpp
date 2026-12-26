@@ -9,6 +9,7 @@
 #include "game.h"
 
 #if GAME_AFRO
+#include "gpu/renderer.h"
 #include "input.h"
 #include "log.h"
 #include "options.h"
@@ -117,22 +118,67 @@ PPC_FUNC(sub_827B9C58)
 // width +184 and height +188 of its picture at the near plane; +208 is 1 for a flat one. The
 // wider size is left in the camera, so what is drawn at the sides is worked out from it too.
 extern "C" void __imp__sub_826B10E8(PPCContext& ctx, uint8_t* base);
+namespace afro::camera
+{
+    void InterludeOpened();
+}
 namespace
 {
     // 1 in a cutscene, and in a talk during play.
     constexpr uint32_t kCutscene = 0x828E6172, kTalk = 0x828E6173;
-    struct Seen { uint32_t camera; float w, h, ourW, ourH; };
+    struct Seen { uint32_t camera; float w, h, ourW, ourH; uint32_t call; bool known; };   // call: when last
     Seen s_seen[32]{};
+    // Loading screens are small scenes ("interludes") with a camera of their own: the first real
+    // one after the file is opened that wasn't there before. They all end with the close view of
+    // Afro's eyes (20.41 degrees, far 950). The game's own camera runs along; when only that is
+    // left, the loading screen is gone.
+    std::atomic<bool> s_interludeOpened{ false };
+    uint32_t s_interlude = 0, s_others = 0, s_calls = 0;
+    bool s_loading = false;
+    void Interlude(uint32_t camera, bool eyes)
+    {
+        if (s_interludeOpened && camera != s_interlude)
+        {
+            const bool known = std::any_of(std::begin(s_seen), std::end(s_seen), [&](const Seen& s) { return s.camera == camera && s.known; });
+            if (!known)
+            {
+                s_interludeOpened = false;
+                s_interlude = camera;
+            }
+        }
+        if (camera == s_interlude || eyes)
+        {
+            s_others = 0;
+            if (!s_loading)
+                afro::renderer::NoteLoading(s_loading = true);
+        }
+        else if (s_loading && ++s_others > 6)
+        {
+            s_interlude = 0;
+            afro::renderer::NoteLoading(s_loading = false);
+        }
+    }
     std::mutex s_seenLock;
+}
+void afro::camera::InterludeOpened()
+{
+    std::lock_guard lock(s_seenLock);
+    for (auto& s : s_seen)   // a camera not used lately may be gone, and its place used again
+        s.known = s.camera && s_calls - s.call < 200;
+    s_interludeOpened = true;
 }
 PPC_FUNC(sub_826B10E8)
 {
     const uint32_t camera = ctx.r3.u32;
-    if (PPC_LOAD_U32(camera + 208) != 1)
+    static const bool s_log = std::getenv("AFRO_FOV_LOG") != nullptr;
+    const bool flat = PPC_LOAD_U32(camera + 208) == 1;
     {
         std::lock_guard lock(s_seenLock);
         float nearZ = LoadF(base, camera + 176), farZ = LoadF(base, camera + 180);
         float w = LoadF(base, camera + 184), h = LoadF(base, camera + 188);
+        s_calls++;
+        if (!flat)
+            Interlude(camera, std::fabs(farZ - 950) < 0.5f && std::fabs(LoadF(base, camera + 188) - 0.02025f) < 0.0002f);
         Seen* seen = nullptr;
         for (auto& s : s_seen)
             if (s.camera == camera || (!s.camera && !seen))
@@ -145,24 +191,28 @@ PPC_FUNC(sub_826B10E8)
             w = seen->w, h = seen->h;   // ours from before
         // The camera behind Afro (83 degrees); close-ups have a shorter far distance.
         const bool wide = std::fabs(nearZ - 0.1f) < 0.001f && farZ > 2000 && h > 0 && std::fabs(w / h - 16.0f / 9) < 0.02f;
+        afro::renderer::NoteStoryScene(PPC_LOAD_U8(kCutscene) != 0);
         const bool play = !PPC_LOAD_U8(kCutscene) && !PPC_LOAD_U8(kTalk);
         const int fov = afro::options::CameraFov();
         float k = 1;
-        if (wide && play && fov != afro::options::kGameCameraFov)
+        // Ultrawide: the 16:9 frame is shown stretched to the wider shape, so every camera of the
+        // screen sees that much more to the sides. For the flat ones (HUD, menus) it means the same
+        // things in the middle 16:9.
+        const float across = h > 0 && std::fabs(std::fabs(w / h) - 16.0f / 9) < 0.02f ? afro::renderer::PictureWide() : 1;
+        if (!flat && wide && play && fov != afro::options::kGameCameraFov)
             k = float(std::tan(fov * 3.14159265 / 360) / std::tan(afro::options::kGameCameraFov * 3.14159265 / 360));
-        static const bool s_log = std::getenv("AFRO_FOV_LOG") != nullptr;
         if (s_log)
         {
             static uint32_t s_lastCamera = 0;
             static float s_lastW = 0;
             if (camera != s_lastCamera || std::fabs(w - s_lastW) > 0.001f)
-                afro::Log("Camera: projection of %08X near %.3f far %.1f, %.2f degrees wide (%.4f x %.4f), play %d", camera,
-                          nearZ, farZ, 2 * std::atan(w / 2 / nearZ) * 57.29578, w, h, int(play));
+                afro::Log("Camera: %s projection of %08X near %.3f far %.1f, %.2f degrees wide (%.4f x %.4f), play %d",
+                          flat ? "flat" : "real", camera, nearZ, farZ, 2 * std::atan(w / 2 / nearZ) * 57.29578, w, h, int(play));
             s_lastCamera = camera, s_lastW = w;
         }
         if (seen)
         {
-            *seen = { camera, w, h, w * k, h * k };
+            *seen = { camera, w, h, w * k * across, h * k, s_calls, seen->camera == camera && seen->known };
             StoreF(base, camera + 184, seen->ourW);
             StoreF(base, camera + 188, seen->ourH);
         }

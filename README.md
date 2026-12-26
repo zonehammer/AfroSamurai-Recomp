@@ -40,12 +40,17 @@ The F1 menu over the running game, and the first level:
 | <img src="docs/screenshots/f1-menu.jpg" alt="The F1 menu over the game"> | <img src="docs/screenshots/gameplay.jpg" alt="The first fight"> |
 | <img src="docs/screenshots/prompts.jpg" alt="Mouse and keyboard prompts in the tutorial"> | <img src="docs/screenshots/cutscene.jpg" alt="A scene in the first level"> |
 
+At 21:9:
+
+<img src="docs/screenshots/ultrawide.jpg" alt="A fight at 21:9">
+
 ## Features
 
 | | |
 |---|---|
 | **Frame rate** | 60 by default; 30 (the game's own), 40, 120 and up to your monitor's rate, at the right game speed |
 | **Resolution** | 720p, 1440p or 4K |
+| **Ultrawide** | 21:9 and 32:9 with a wider view and nothing stretched, fitted to your screen or window, or chosen by hand (with bars on a 16:9 screen). The HUD, menus and loading screens keep their 16:9 shape in the middle. Story scenes are wide too, or stay 16:9 if you prefer |
 | **Field of view** | 60 to 110 degrees (the game's own is 83), changes straight away; cutscenes keep their framing |
 | **V-Sync and pacing** | Each frame is shown for the same number of screen refreshes when the frame rate divides evenly into your monitor's |
 | **Handheld preset** | One button: 720p with upscaling at an even 40 FPS |
@@ -67,7 +72,10 @@ The F1 menu over the running game, and the first level:
 several first fights at 60 FPS. Nobody has played it from start to finish yet, so please
 [report](https://github.com/zonehammer/AfroSamurai-Recomp/issues) what you find.
 
-Not tested yet: whole levels and the bosses, very long sessions, handheld PCs and Linux. In another
+Ultrawide was tested on a 16:9 screen, in wide windows and with bars, in the openings of twelve levels. In one
+split-screen story scene thin strips of the level show beside the panels for about a second.
+
+Not tested yet: a real ultrawide monitor, the end credits in ultrawide, whole levels and the bosses, very long sessions, handheld PCs and Linux. In another
 recompilation of this game an enemy in Lowdown East Pass was reported to stay standing at 60 FPS; if that
 happens to you, choose 30 FPS for that part and tell us.
 
@@ -75,7 +83,11 @@ Only the European disc (English, French, Spanish, Italian) is supported.
 
 ## What's new
 
-**0.1.0** is the first release: everything in the Features table above.
+**0.2.0**
+- Ultrawide: 21:9 and 32:9, in the launcher and the F1 menu (Display, Picture shape).
+- Wide story scenes can be switched off, because the sets of a few end just outside the original picture.
+
+**0.1.0** was the first release: everything else in the Features table above.
 
 ## Installing (Windows 10/11, 64-bit)
 
